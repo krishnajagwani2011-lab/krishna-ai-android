@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="speak_krishna"
+        android:enabled="true"
+        android:icon="@drawable/ic_krishna_tile"
+        android:shortcutShortLabel="@string/shortcut_speak_short"
+        android:shortcutLongLabel="@string/shortcut_speak_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="krishnaai://voice"
+            android:targetPackage="com.krishna.ai"
+            android:targetClass="com.krishna.ai.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="health_krishna"
+        android:enabled="true"
+        android:icon="@drawable/ic_krishna_tile"
+        android:shortcutShortLabel="@string/shortcut_health_short"
+        android:shortcutLongLabel="@string/shortcut_health_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="krishnaai://health"
+            android:targetPackage="com.krishna.ai"
+            android:targetClass="com.krishna.ai.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="chrome_krishna"
+        android:enabled="true"
+        android:icon="@drawable/ic_krishna_tile"
+        android:shortcutShortLabel="@string/shortcut_chrome_short"
+        android:shortcutLongLabel="@string/shortcut_chrome_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="krishnaai://chrome"
+            android:targetPackage="com.krishna.ai"
+            android:targetClass="com.krishna.ai.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="guardian_krishna"
+        android:enabled="true"
+        android:icon="@drawable/ic_krishna_tile"
+        android:shortcutShortLabel="@string/shortcut_guardian_short"
+        android:shortcutLongLabel="@string/shortcut_guardian_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="krishnaai://guardian"
+            android:targetPackage="com.krishna.ai"
+            android:targetClass="com.krishna.ai.MainActivity" />
+    </shortcut>
+</shortcuts>

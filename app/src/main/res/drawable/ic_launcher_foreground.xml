@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Segmented Chakra energy ring (Cyan + Royal Gold + Emerald) -->
+    <path
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,22 A32,32 0 0,1 85,48" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M82,66 A32,32 0 0,1 48,85" />
+    <path
+        android:strokeColor="#10B981"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M34,79 A32,32 0 0,1 26,38" />
+    <!-- Core disc -->
+    <path
+        android:fillColor="#091B30"
+        android:strokeColor="#67E8F9"
+        android:strokeWidth="2.0"
+        android:pathData="M54,32 A22,22 0 1,0 54,76 A22,22 0 1,0 54,32z" />
+    <!-- Stylized K emblem -->
+    <path
+        android:strokeColor="#EEF6FF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:pathData="M45,41 L45,67" />
+    <path
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:pathData="M47,54 L65,41" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:pathData="M47,54 L66,67" />
+    <!-- Crown diamond -->
+    <path
+        android:fillColor="#FCD34D"
+        android:pathData="M54,18 L57.5,22 L54,26 L50.5,22 Z" />
+</vector>

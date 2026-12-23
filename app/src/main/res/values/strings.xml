@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">KRISHNA AI</string>
+    <string name="tile_label">KRISHNA AI</string>
+    <string name="accessibility_service_label">KRISHNA AI Phone Control</string>
+    <string name="accessibility_service_description">Lets KRISHNA AI read on-screen buttons and tap/type when you give a voice command. UPI, banking, Play billing auto-purchases, and password/OTP fields stay strictly blocked.</string>
+    <string name="notification_listener_label">KRISHNA AI Notification Reader</string>
+    <string name="shortcut_speak_short">Speak</string>
+    <string name="shortcut_speak_long">Speak to KRISHNA AI</string>
+    <string name="shortcut_health_short">Health</string>
+    <string name="shortcut_health_long">Phone Health Check</string>
+    <string name="shortcut_chrome_short">Chrome</string>
+    <string name="shortcut_chrome_long">Open Chrome &amp; Search</string>
+    <string name="shortcut_guardian_short">24/7 Mode</string>
+    <string name="shortcut_guardian_long">Start 24/7 Guardian</string>
+</resources>
