@@ -14,6 +14,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Backend & Desktop Agent Tests
+        run: |
+          node --test backend/test/server.test.js
+          python3 -m unittest discover -s desktop-agent -p "test_*.py"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -28,20 +38,26 @@ jobs:
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
+      - name: Run Android Lint
+        run: gradle lintDebug --no-daemon
+
+      - name: Build Signed Installable Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Build Release APK (unsigned if keystore absent)
-        run: gradle assembleRelease lintVitalRelease --no-daemon
+      - name: Verify Debug APK Signature
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --min-sdk-version 21 --verbose app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Installable Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KRISHNA-AI-debug-apk
+          name: KRISHNA-AI-v3.0-debug-apk-INSTALLABLE
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload Release APK Artifact
+      - name: Upload Lint Report
         uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: KRISHNA-AI-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: KRISHNA-AI-lint-report
+          path: app/build/reports/lint-results-debug.html

@@ -3,8 +3,13 @@ package com.krishna.ai
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,13 +20,16 @@ import com.krishna.ai.core.LogLevel
 import com.krishna.ai.services.GuardianWatchdogWorker
 import com.krishna.ai.services.KrishnaGuardianService
 import com.krishna.ai.services.KrishnaWakeWordService
+import com.krishna.ai.services.MummyReminderWorker
 import com.krishna.ai.ui.KrishnaHudApp
 import com.krishna.ai.ui.VoiceCommandActivity
 import com.krishna.ai.ui.theme.KrishnaTheme
+import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var app: KrishnaApp
+    private var pendingVisionPrompt: String = "Is image ya screenshot mein kya hai? Error ho to explain karo aur fix batao."
 
     private val runtimePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -57,6 +65,59 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchContactPicker()
+        } else {
+            KrishnaRuntimeState.setError("Contacts permission deny hui — aap phone number direct daal kar dial screen khol sakte hain.")
+        }
+    }
+
+    private val contactPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val contactUri = result.data?.data ?: return@registerForActivityResult
+        runCatching {
+            contentResolver.query(
+                contactUri,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val name = c.getString(0).orEmpty()
+                    val num = c.getString(1).orEmpty()
+                    app.orchestrator.openDialScreen(num)
+                    KrishnaRuntimeState.addLog("DIAL", "Opened dial screen for $name", LogLevel.OK)
+                }
+            }
+        }.onFailure {
+            KrishnaRuntimeState.setError("Contact read nahi ho paya: ${it.message}")
+        }
+    }
+
+    private val imagePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val encoded = encodeImageForVision(uri)
+        if (encoded == null) {
+            KrishnaRuntimeState.setError("Image load ya compress nahi ho payi. Chhoti JPG/PNG select kijiye.")
+            return@registerForActivityResult
+        }
+        val (b64, mime) = encoded
+        app.orchestrator.submitCommand(
+            rawCommand = pendingVisionPrompt,
+            source = "vision",
+            imageBase64 = b64,
+            imageMimeType = mime
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as KrishnaApp
@@ -70,6 +131,9 @@ class MainActivity : ComponentActivity() {
             GuardianWatchdogWorker.schedule(this)
             runCatching { KrishnaGuardianService.start(this) }
         }
+        if (app.settings.mummyModeEnabled) {
+            MummyReminderWorker.schedule(this, app.settings.mummyReminderMinutes)
+        }
 
         handleDeepLink(intent)
 
@@ -79,7 +143,11 @@ class MainActivity : ComponentActivity() {
                     app = app,
                     onRequestMicAndStartVoice = { ensureMicAndListen() },
                     onRequestRuntimePermissions = { requestCorePermissions() },
-                    onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) }
+                    onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) },
+                    onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
+                    onPickImageForVision = { prompt -> pickImageForVision(prompt) },
+                    onPickContactToDial = { requestContactDialPicker() },
+                    onExportDataJson = { shareExportedJson() }
                 )
             }
         }
@@ -122,6 +190,80 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun toggleMummyMode(enabled: Boolean) {
+        app.settings.mummyModeEnabled = enabled
+        app.voiceEngine.preferFemaleIndianVoice = enabled
+        if (enabled) {
+            MummyReminderWorker.schedule(this, app.settings.mummyReminderMinutes)
+            KrishnaRuntimeState.addLog("MUMMY", "Mummy Mode active (${app.settings.mummyStrictnessLevel.label})", LogLevel.OK)
+        } else {
+            MummyReminderWorker.cancel(this)
+            KrishnaRuntimeState.addLog("MUMMY", "Mummy Mode paused", LogLevel.INFO)
+        }
+    }
+
+    private fun pickImageForVision(promptText: String) {
+        pendingVisionPrompt = promptText.trim().ifEmpty {
+            "Is image ya screenshot mein kya hai? Error ho to explain karo aur fix batao."
+        }
+        runCatching { imagePickerLauncher.launch("image/*") }
+            .onFailure { KrishnaRuntimeState.setError("Image picker unavailable: ${it.message}") }
+    }
+
+    private fun encodeImageForVision(uri: Uri): Pair<String, String>? = runCatching {
+        val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
+        val maxSide = 1024
+        val scale = minOf(maxSide.toFloat() / decoded.width, maxSide.toFloat() / decoded.height, 1f)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else decoded
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 78, out)
+        val bytes = out.toByteArray()
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+        if (bytes.size > 1_500_000) return null
+        Base64.encodeToString(bytes, Base64.NO_WRAP) to "image/jpeg"
+    }.getOrNull()
+
+    private fun requestContactDialPicker() {
+        val granted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) launchContactPicker()
+        else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+    }
+
+    private fun launchContactPicker() {
+        runCatching {
+            val pickIntent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+            contactPickerLauncher.launch(pickIntent)
+        }.onFailure {
+            KrishnaRuntimeState.setError("Contacts app available nahi hai.")
+        }
+    }
+
+    private fun shareExportedJson() {
+        runCatching {
+            val json = app.localDb.exportAllAsJson()
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "KRISHNA AI Data Export")
+                putExtra(Intent.EXTRA_TEXT, json)
+            }
+            startActivity(Intent.createChooser(send, "Export KRISHNA AI Data"))
+            KrishnaRuntimeState.addLog("EXPORT", "Data export chooser opened", LogLevel.OK)
+        }.onFailure {
+            KrishnaRuntimeState.setError("Export failed: ${it.message}")
+        }
+    }
+
     private fun requestCorePermissions() {
         val perms = buildList {
             add(Manifest.permission.RECORD_AUDIO)
@@ -147,7 +289,7 @@ class MainActivity : ComponentActivity() {
         app.voiceEngine.startListening(
             onResult = { transcript ->
                 KrishnaRuntimeState.setForegroundVoiceActive(false)
-                app.orchestrator.submitCommand(transcript)
+                app.orchestrator.submitCommand(transcript, source = "voice")
             },
             onError = { errorMsg ->
                 KrishnaRuntimeState.setForegroundVoiceActive(false)

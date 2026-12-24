@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.krishna.ai.core.AgentStatus
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.LogLevel
 import java.util.Locale
@@ -22,11 +23,13 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     var speechRate: Float = 1.02f
 
     @Volatile
+    var preferFemaleIndianVoice: Boolean = false
+
+    @Volatile
     var isSpeaking: Boolean = false
         private set
 
     init {
-        // Guarded against broken/missing TTS providers on custom OEM Android ROMs
         runCatching {
             tts = TextToSpeech(context.applicationContext, this)
         }.onFailure {
@@ -42,18 +45,28 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         }
         runCatching {
             val engine = tts ?: return
-            val hiIn = Locale("hi", "IN")
-            val enIn = Locale("en", "IN")
-            val res = engine.setLanguage(hiIn)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(enIn)
-            }
+            selectPreferredVoice(engine)
             engine.setSpeechRate(speechRate.coerceIn(0.8f, 1.4f))
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { isSpeaking = true }
-                override fun onDone(utteranceId: String?) { isSpeaking = false }
+                override fun onStart(utteranceId: String?) {
+                    isSpeaking = true
+                    if (KrishnaRuntimeState.agentStatus.value == AgentStatus.IDLE) {
+                        KrishnaRuntimeState.setStatus(AgentStatus.SPEAKING)
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    isSpeaking = false
+                    if (KrishnaRuntimeState.agentStatus.value == AgentStatus.SPEAKING) {
+                        KrishnaRuntimeState.setStatus(AgentStatus.IDLE)
+                    }
+                }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { isSpeaking = false }
+                override fun onError(utteranceId: String?) {
+                    isSpeaking = false
+                    if (KrishnaRuntimeState.agentStatus.value == AgentStatus.SPEAKING) {
+                        KrishnaRuntimeState.setStatus(AgentStatus.IDLE)
+                    }
+                }
             })
             ttsReady = true
         }.onFailure {
@@ -61,13 +74,36 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
+    private fun selectPreferredVoice(engine: TextToSpeech) {
+        val hiIn = Locale("hi", "IN")
+        val enIn = Locale("en", "IN")
+        if (preferFemaleIndianVoice) {
+            val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+            val femaleHi = voices.firstOrNull { v ->
+                val loc = v.locale
+                val nm = v.name.lowercase()
+                loc.language == "hi" && (nm.contains("female") || nm.contains("hic") || nm.contains("hie") || nm.contains("hia"))
+            }
+            if (femaleHi != null) {
+                engine.voice = femaleHi
+                return
+            }
+        }
+        val res = engine.setLanguage(hiIn)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(enIn)
+        }
+    }
+
     fun speak(text: String) {
         KrishnaRuntimeState.setReply(text)
-        if (!ttsReady) return
+        if (!ttsReady || KrishnaRuntimeState.isMuted.value) return
         runCatching {
-            tts?.setSpeechRate(speechRate.coerceIn(0.8f, 1.4f))
+            val engine = tts ?: return
+            selectPreferredVoice(engine)
+            engine.setSpeechRate(speechRate.coerceIn(0.8f, 1.4f))
             isSpeaking = true
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "krishna_${System.currentTimeMillis()}")
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "krishna_${System.currentTimeMillis()}")
         }.onFailure {
             isSpeaking = false
         }
@@ -76,6 +112,9 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     fun stopSpeaking() {
         isSpeaking = false
         runCatching { tts?.stop() }
+        if (KrishnaRuntimeState.agentStatus.value == AgentStatus.SPEAKING) {
+            KrishnaRuntimeState.setStatus(AgentStatus.IDLE)
+        }
     }
 
     fun startListening(
@@ -88,6 +127,7 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
             return
         }
 
+        stopSpeaking()
         stopListening()
         runCatching {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -97,31 +137,25 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     KrishnaRuntimeState.addLog("MIC", "Sun raha hoon Sir...", LogLevel.INFO)
                 }
-
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-
                 override fun onError(error: Int) {
                     val msg = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Audio recording error."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mic permission dijiye Sir."
-                        SpeechRecognizer.ERROR_NO_MATCH -> "Awaaz samajh nahi aayi Sir. Dobara boliye."
+                        SpeechRecognizer.ERROR_NO_MATCH -> "Awaaz samajh nahi aayi. Dobara boliye."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Koi awaaz nahi mili."
                         SpeechRecognizer.ERROR_NETWORK -> "Voice recognition ke liye internet chahiye."
                         else -> "Voice input error ($error)."
                     }
                     onError(msg)
                 }
-
                 override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = matches?.firstOrNull()?.trim().orEmpty()
-                    if (text.isNotEmpty()) onResult(text)
-                    else onError("Command sunai nahi diya Sir.")
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                    if (text.isNotEmpty()) onResult(text) else onError("Command sunai nahi diya.")
                 }
-
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })

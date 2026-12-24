@@ -1,0 +1,14 @@
+{
+  "name": "krishna-ai-gateway",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Zero-dependency Node.js 22 AI gateway for KRISHNA AI ULTRA (Cloud Run ready). Keeps Gemini API keys strictly server-side.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.js"
+  }
+}

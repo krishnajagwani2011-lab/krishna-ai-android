@@ -237,11 +237,7 @@ class KrishnaWakeWordService : Service() {
         fun start(context: Context) {
             runCatching {
                 val intent = Intent(context, KrishnaWakeWordService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startForegroundService(intent)
             }.onFailure {
                 KrishnaRuntimeState.addLog("WAKE", "Start failed: ${it.message}", LogLevel.WARN)
             }

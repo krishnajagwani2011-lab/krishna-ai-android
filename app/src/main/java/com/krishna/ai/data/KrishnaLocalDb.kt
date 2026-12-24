@@ -1,0 +1,322 @@
+package com.krishna.ai.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.krishna.ai.core.AiMode
+import com.krishna.ai.core.ChatMessage
+import com.krishna.ai.core.CommandHistoryEntry
+import com.krishna.ai.core.MemoryEntry
+import com.krishna.ai.core.NoteEntry
+import com.krishna.ai.core.ReminderEntry
+import com.krishna.ai.core.SecurityPolicy
+import com.krishna.ai.core.VoiceAlias
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Persistent on-device SQLite storage (Android SDK SQLiteOpenHelper — zero KSP/Room download fragility)
+ * backing multi-turn chat, user-approved memories, notes, reminders, voice aliases, and command history.
+ * Refuses to persist API keys, passwords, tokens, OTPs, or card numbers as conversational memory.
+ */
+class KrishnaLocalDb(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                timestamp_ms INTEGER NOT NULL,
+                sources_json TEXT NOT NULL DEFAULT ''
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                mem_key TEXT NOT NULL,
+                mem_value TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                trigger_at_ms INTEGER NOT NULL,
+                repeat_daily INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'SCHEDULED',
+                work_request_id TEXT NOT NULL DEFAULT ''
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE voice_aliases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alias_phrase TEXT NOT NULL UNIQUE,
+                target_package TEXT NOT NULL,
+                target_label TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE command_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                command TEXT NOT NULL,
+                source TEXT NOT NULL,
+                status TEXT NOT NULL,
+                result_summary TEXT NOT NULL,
+                timestamp_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Additive future migrations go here without dropping user data.
+    }
+
+    // ---- Chat Messages ----
+    fun addChatMessage(role: String, content: String, mode: AiMode, sourcesJson: String = ""): Long {
+        val safeContent = SecurityPolicy.redactOtpAndSecrets(content)
+        val cv = ContentValues().apply {
+            put("role", role)
+            put("content", safeContent)
+            put("mode", mode.name)
+            put("timestamp_ms", System.currentTimeMillis())
+            put("sources_json", sourcesJson)
+        }
+        return writableDatabase.insert("chat_messages", null, cv)
+    }
+
+    fun getChatMessages(limit: Int = 80): List<ChatMessage> {
+        val list = mutableListOf<ChatMessage>()
+        readableDatabase.rawQuery(
+            "SELECT id, role, content, mode, timestamp_ms, sources_json FROM chat_messages ORDER BY id DESC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += ChatMessage(
+                    id = c.getLong(0),
+                    role = c.getString(1),
+                    content = c.getString(2),
+                    mode = AiMode.fromStored(c.getString(3)),
+                    timestampMs = c.getLong(4),
+                    sourcesJson = c.getString(5)
+                )
+            }
+        }
+        return list.reversed()
+    }
+
+    fun clearChatMessages() {
+        writableDatabase.delete("chat_messages", null, null)
+    }
+
+    // ---- Memories (guarded against secrets!) ----
+    fun saveMemory(category: String, key: String, value: String): Long {
+        if (SecurityPolicy.containsSensitiveSecret(key) || SecurityPolicy.containsSensitiveSecret(value)) {
+            return -1L
+        }
+        val cleanValue = SecurityPolicy.redactOtpAndSecrets(value.trim())
+        val cv = ContentValues().apply {
+            put("category", category.ifBlank { "preference" })
+            put("mem_key", key.trim())
+            put("mem_value", cleanValue)
+            put("updated_at_ms", System.currentTimeMillis())
+        }
+        return writableDatabase.insert("memories", null, cv)
+    }
+
+    fun getMemories(query: String = ""): List<MemoryEntry> {
+        val list = mutableListOf<MemoryEntry>()
+        val q = "%${query.trim()}%"
+        val cursor = if (query.isBlank()) {
+            readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories ORDER BY updated_at_ms DESC", null)
+        } else {
+            readableDatabase.rawQuery(
+                "SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories WHERE mem_key LIKE ? OR mem_value LIKE ? ORDER BY updated_at_ms DESC",
+                arrayOf(q, q)
+            )
+        }
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                list += MemoryEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4))
+            }
+        }
+        return list
+    }
+
+    fun deleteMemory(id: Long) {
+        writableDatabase.delete("memories", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---- Notes ----
+    fun addNote(title: String, body: String): Long {
+        val cv = ContentValues().apply {
+            put("title", title.trim().ifEmpty { "Quick Note" })
+            put("body", SecurityPolicy.redactOtpAndSecrets(body.trim()))
+            put("created_at_ms", System.currentTimeMillis())
+        }
+        return writableDatabase.insert("notes", null, cv)
+    }
+
+    fun getNotes(): List<NoteEntry> {
+        val list = mutableListOf<NoteEntry>()
+        readableDatabase.rawQuery("SELECT id, title, body, created_at_ms FROM notes ORDER BY created_at_ms DESC", null).use { c ->
+            while (c.moveToNext()) list += NoteEntry(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3))
+        }
+        return list
+    }
+
+    fun deleteNote(id: Long) {
+        writableDatabase.delete("notes", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---- Reminders ----
+    fun addReminder(title: String, triggerAtMs: Long, repeatDaily: Boolean, workId: String): Long {
+        val cv = ContentValues().apply {
+            put("title", title.trim())
+            put("trigger_at_ms", triggerAtMs)
+            put("repeat_daily", if (repeatDaily) 1 else 0)
+            put("status", "SCHEDULED")
+            put("work_request_id", workId)
+        }
+        return writableDatabase.insert("reminders", null, cv)
+    }
+
+    fun getReminders(): List<ReminderEntry> {
+        val list = mutableListOf<ReminderEntry>()
+        readableDatabase.rawQuery(
+            "SELECT id, title, trigger_at_ms, repeat_daily, status, work_request_id FROM reminders ORDER BY trigger_at_ms ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += ReminderEntry(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3) == 1, c.getString(4), c.getString(5))
+            }
+        }
+        return list
+    }
+
+    fun updateReminderStatus(id: Long, status: String) {
+        val cv = ContentValues().apply { put("status", status) }
+        writableDatabase.update("reminders", cv, "id=?", arrayOf(id.toString()))
+    }
+
+    fun deleteReminder(id: Long) {
+        writableDatabase.delete("reminders", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---- Voice Aliases ----
+    fun saveVoiceAlias(aliasPhrase: String, targetPackage: String, targetLabel: String): Long {
+        val cv = ContentValues().apply {
+            put("alias_phrase", aliasPhrase.trim().lowercase())
+            put("target_package", targetPackage.trim())
+            put("target_label", targetLabel.trim())
+        }
+        return writableDatabase.insertWithOnConflict("voice_aliases", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getVoiceAliases(): List<VoiceAlias> {
+        val list = mutableListOf<VoiceAlias>()
+        readableDatabase.rawQuery("SELECT id, alias_phrase, target_package, target_label FROM voice_aliases ORDER BY alias_phrase ASC", null).use { c ->
+            while (c.moveToNext()) list += VoiceAlias(c.getLong(0), c.getString(1), c.getString(2), c.getString(3))
+        }
+        return list
+    }
+
+    fun deleteVoiceAlias(id: Long) {
+        writableDatabase.delete("voice_aliases", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---- Command History ----
+    fun addCommandHistory(command: String, source: String, status: String, resultSummary: String): Long {
+        val cv = ContentValues().apply {
+            put("command", SecurityPolicy.redactOtpAndSecrets(command.take(300)))
+            put("source", source)
+            put("status", status)
+            put("result_summary", resultSummary.take(300))
+            put("timestamp_ms", System.currentTimeMillis())
+        }
+        return writableDatabase.insert("command_history", null, cv)
+    }
+
+    fun getCommandHistory(limit: Int = 50): List<CommandHistoryEntry> {
+        val list = mutableListOf<CommandHistoryEntry>()
+        readableDatabase.rawQuery(
+            "SELECT id, command, source, status, result_summary, timestamp_ms FROM command_history ORDER BY id DESC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += CommandHistoryEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5))
+            }
+        }
+        return list
+    }
+
+    fun clearAllUserData() {
+        writableDatabase.apply {
+            delete("chat_messages", null, null)
+            delete("memories", null, null)
+            delete("notes", null, null)
+            delete("reminders", null, null)
+            delete("voice_aliases", null, null)
+            delete("command_history", null, null)
+        }
+    }
+
+    fun exportAllAsJson(): String {
+        val root = JSONObject()
+        root.put("exported_at_ms", System.currentTimeMillis())
+        root.put("memories", JSONArray().apply {
+            getMemories().forEach {
+                put(JSONObject().put("category", it.category).put("key", it.key).put("value", it.value))
+            }
+        })
+        root.put("notes", JSONArray().apply {
+            getNotes().forEach { put(JSONObject().put("title", it.title).put("body", it.body)) }
+        })
+        root.put("reminders", JSONArray().apply {
+            getReminders().forEach {
+                put(JSONObject().put("title", it.title).put("trigger_at_ms", it.triggerAtMs).put("repeat_daily", it.repeatDaily).put("status", it.status))
+            }
+        })
+        root.put("voice_aliases", JSONArray().apply {
+            getVoiceAliases().forEach {
+                put(JSONObject().put("alias", it.aliasPhrase).put("package", it.targetPackage).put("label", it.targetLabel))
+            }
+        })
+        root.put("chat_messages", JSONArray().apply {
+            getChatMessages(200).forEach {
+                put(JSONObject().put("role", it.role).put("mode", it.mode.name).put("content", it.content))
+            }
+        })
+        return root.toString(2)
+    }
+
+    companion object {
+        private const val DB_NAME = "krishna_ai_memory.db"
+        private const val DB_VERSION = 1
+    }
+}

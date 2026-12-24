@@ -2,19 +2,33 @@ package com.krishna.ai
 
 import android.app.Application
 import com.krishna.ai.agent.KrishnaAgentOrchestrator
+import com.krishna.ai.ai.BackendGatewayProvider
 import com.krishna.ai.ai.GeminiAgentClient
+import com.krishna.ai.core.AiProviderType
 import com.krishna.ai.core.KrishnaRuntimeState
+import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
 import com.krishna.ai.services.GuardianWatchdogWorker
+import com.krishna.ai.services.MummyReminderWorker
+import com.krishna.ai.smarthome.HomeAssistantClient
 import com.krishna.ai.voice.VoiceEngine
 
 class KrishnaApp : Application() {
     lateinit var settings: SecureSettingsStore
         private set
+    lateinit var localDb: KrishnaLocalDb
+        private set
     lateinit var healthMonitor: DeviceHealthMonitor
         private set
+    lateinit var appCleaner: BackgroundAppCleaner
+        private set
     lateinit var geminiClient: GeminiAgentClient
+        private set
+    lateinit var backendProvider: BackendGatewayProvider
+        private set
+    lateinit var homeAssistant: HomeAssistantClient
         private set
     lateinit var voiceEngine: VoiceEngine
         private set
@@ -26,22 +40,60 @@ class KrishnaApp : Application() {
         settings = SecureSettingsStore(this)
         installCrashRecorder()
 
-        KrishnaRuntimeState.setAccentTheme(settings.accentTheme)
+        localDb = KrishnaLocalDb(this)
         healthMonitor = DeviceHealthMonitor(this)
-        geminiClient = GeminiAgentClient()
+        appCleaner = BackgroundAppCleaner(this)
+        homeAssistant = HomeAssistantClient()
+        geminiClient = GeminiAgentClient(
+            apiKeyProvider = { settings.geminiApiKey },
+            modelProvider = { settings.geminiModel }
+        )
+        backendProvider = BackendGatewayProvider(
+            baseUrlProvider = { settings.backendUrl },
+            authTokenProvider = { settings.backendToken },
+            modelProvider = { settings.geminiModel },
+            parser = geminiClient
+        )
         voiceEngine = VoiceEngine(this).apply {
             speechRate = settings.speechRate
+            preferFemaleIndianVoice = settings.mummyModeEnabled
         }
         orchestrator = KrishnaAgentOrchestrator(
             context = this,
             settings = settings,
+            localDb = localDb,
             healthMonitor = healthMonitor,
-            geminiClient = geminiClient,
+            appCleaner = appCleaner,
+            providerSelector = {
+                if (settings.aiProviderType == AiProviderType.BACKEND_GATEWAY) backendProvider else geminiClient
+            },
             voiceEngine = voiceEngine
         )
+
+        KrishnaRuntimeState.setAccentTheme(settings.accentTheme)
+        KrishnaRuntimeState.setActiveMode(settings.activeAiMode)
+        KrishnaRuntimeState.setFavoritePackages(settings.favoritePackages)
+        KrishnaRuntimeState.setBackendStatus(
+            when {
+                settings.aiProviderType == AiProviderType.BACKEND_GATEWAY && settings.backendUrl.isNotBlank() -> "Backend Configured"
+                settings.geminiApiKey.isNotBlank() -> "Gemini BYOK Ready"
+                else -> "Offline Ready"
+            }
+        )
+        refreshDbState()
         runCatching { KrishnaRuntimeState.updateHealth(healthMonitor.capture()) }
-        if (settings.guardianEnabled) {
-            GuardianWatchdogWorker.schedule(this)
+        if (settings.guardianEnabled) GuardianWatchdogWorker.schedule(this)
+        if (settings.mummyModeEnabled) MummyReminderWorker.schedule(this, settings.mummyReminderMinutes)
+    }
+
+    fun refreshDbState() {
+        runCatching {
+            KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
+            KrishnaRuntimeState.setMemories(localDb.getMemories())
+            KrishnaRuntimeState.setNotes(localDb.getNotes())
+            KrishnaRuntimeState.setReminders(localDb.getReminders())
+            KrishnaRuntimeState.setVoiceAliases(localDb.getVoiceAliases())
+            KrishnaRuntimeState.setCommandHistory(localDb.getCommandHistory())
         }
     }
 
@@ -57,6 +109,7 @@ class KrishnaApp : Application() {
 
     override fun onTerminate() {
         runCatching { voiceEngine.shutdown() }
+        runCatching { localDb.close() }
         super.onTerminate()
     }
 }

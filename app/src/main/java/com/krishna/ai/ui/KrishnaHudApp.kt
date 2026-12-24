@@ -1,13 +1,11 @@
 package com.krishna.ai.ui
 
-import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -18,8 +16,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,23 +34,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Shop
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,25 +65,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,31 +89,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.krishna.ai.KrishnaApp
-import com.krishna.ai.core.AccentTheme
-import com.krishna.ai.core.ActionLogEntry
 import com.krishna.ai.core.AgentStatus
+import com.krishna.ai.core.AiMode
 import com.krishna.ai.core.KrishnaRuntimeState
-import com.krishna.ai.core.LogLevel
-import com.krishna.ai.core.SafetyMode
 import com.krishna.ai.core.SecurityPolicy
-import com.krishna.ai.data.SecureSettingsStore
-import com.krishna.ai.services.GuardianWatchdogWorker
-import com.krishna.ai.services.KrishnaGuardianService
+import com.krishna.ai.core.WebSource
+import com.krishna.ai.services.KrishnaAccessibilityService
+import com.krishna.ai.services.ReminderWorker
 import com.krishna.ai.ui.theme.KrishnaAmber
 import com.krishna.ai.ui.theme.KrishnaBg
 import com.krishna.ai.ui.theme.KrishnaBorder
@@ -121,7 +116,7 @@ import com.krishna.ai.ui.theme.KrishnaEmerald
 import com.krishna.ai.ui.theme.KrishnaMuted
 import com.krishna.ai.ui.theme.KrishnaSurface
 import com.krishna.ai.ui.theme.KrishnaText
-import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,9 +128,14 @@ fun KrishnaHudApp(
     app: KrishnaApp,
     onRequestMicAndStartVoice: () -> Unit,
     onRequestRuntimePermissions: () -> Unit,
-    onToggleWakeWord: (Boolean) -> Unit
+    onToggleWakeWord: (Boolean) -> Unit,
+    onToggleMummyMode: (Boolean) -> Unit,
+    onPickImageForVision: (String) -> Unit,
+    onPickContactToDial: () -> Unit,
+    onExportDataJson: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var moreInitialSection by remember { mutableIntStateOf(0) }
 
     Scaffold(
         containerColor = KrishnaBg,
@@ -144,236 +144,398 @@ fun KrishnaHudApp(
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
-                    label = { Text("Home") }
+                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = "Core") },
+                    label = { Text("Core", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
-                    label = { Text("Apps & Web") }
+                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chat") },
+                    label = { Text("Chat", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Shield, contentDescription = "Setup") },
-                    label = { Text("Setup") }
+                    icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
+                    label = { Text("Apps", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") }
+                    icon = { Icon(Icons.Default.Bookmark, contentDescription = "Memory") },
+                    label = { Text("Memory", fontSize = 11.sp) }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
+                    label = { Text("More", fontSize = 11.sp) }
                 )
             }
         }
     ) { innerPadding ->
         Crossfade(
             targetState = selectedTab,
-            animationSpec = tween(220),
+            animationSpec = tween(200),
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            label = "tabFade"
+            label = "mainTabs"
         ) { tab ->
             when (tab) {
-                0 -> HudTab(app, onRequestMicAndStartVoice, onToggleWakeWord)
-                1 -> AppsAndWebTab(app)
-                2 -> PermissionsTab(app, onRequestRuntimePermissions, onToggleWakeWord)
-                3 -> SettingsTab(app, onToggleWakeWord)
+                0 -> CoreHomeTab(
+                    app = app,
+                    onTalkClick = onRequestMicAndStartVoice,
+                    onOpenChat = { selectedTab = 1 },
+                    onOpenApps = { selectedTab = 2 },
+                    onOpenAutomation = { selectedTab = 3 },
+                    onOpenAiSettings = {
+                        moreInitialSection = 4
+                        selectedTab = 4
+                    },
+                    onOpenMummy = {
+                        moreInitialSection = 1
+                        selectedTab = 4
+                    }
+                )
+                1 -> ChatTab(
+                    app = app,
+                    onMicClick = onRequestMicAndStartVoice,
+                    onPickImage = onPickImageForVision
+                )
+                2 -> AppsTab(app = app)
+                3 -> MemoryTab(app = app, onExportDataJson = onExportDataJson)
+                4 -> MoreTab(
+                    app = app,
+                    initialSection = moreInitialSection,
+                    onRequestRuntimePermissions = onRequestRuntimePermissions,
+                    onToggleWakeWord = onToggleWakeWord,
+                    onToggleMummyMode = onToggleMummyMode,
+                    onPickContactToDial = onPickContactToDial,
+                    onOpenCodingChat = {
+                        app.settings.activeAiMode = AiMode.CODING
+                        app.settings.autoDetectMode = false
+                        KrishnaRuntimeState.setActiveMode(AiMode.CODING)
+                        selectedTab = 1
+                    }
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun AnimatedChakraOrb(status: AgentStatus, accent: Color, secondary: Color) {
-    val speedMs = when (status) {
-        AgentStatus.ACTING -> 1100
-        AgentStatus.THINKING -> 1400
-        AgentStatus.LISTENING -> 900
-        else -> 4200
-    }
-    val ringColor = when (status) {
-        AgentStatus.ACTING -> KrishnaEmerald
-        AgentStatus.WAITING_APPROVAL -> KrishnaAmber
-        AgentStatus.BLOCKED, AgentStatus.ERROR -> KrishnaCoral
-        AgentStatus.LISTENING -> KrishnaEmerald
-        else -> accent
-    }
-    val inf = rememberInfiniteTransition(label = "orb")
-    val angle by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(speedMs, easing = LinearEasing)),
-        label = "angle"
-    )
-    val pulse by inf.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-
-    Canvas(modifier = Modifier.size(62.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val outerR = size.minDimension * 0.44f
-        drawArc(
-            color = ringColor,
-            startAngle = angle,
-            sweepAngle = 110f,
-            useCenter = false,
-            topLeft = Offset(cx - outerR, cy - outerR),
-            size = Size(outerR * 2, outerR * 2),
-            style = Stroke(width = 4.5f, cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = secondary,
-            startAngle = angle + 150f,
-            sweepAngle = 80f,
-            useCenter = false,
-            topLeft = Offset(cx - outerR, cy - outerR),
-            size = Size(outerR * 2, outerR * 2),
-            style = Stroke(width = 3.5f, cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = ringColor.copy(alpha = 0.45f),
-            startAngle = angle + 255f,
-            sweepAngle = 65f,
-            useCenter = false,
-            topLeft = Offset(cx - outerR, cy - outerR),
-            size = Size(outerR * 2, outerR * 2),
-            style = Stroke(width = 3f, cap = StrokeCap.Round)
-        )
-        val coreR = size.minDimension * 0.23f * pulse
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f), ringColor, ringColor.copy(alpha = 0.2f))),
-            radius = coreR,
-            center = Offset(cx, cy)
-        )
-    }
-}
-
-@Composable
-private fun ListeningWaveform(color: Color) {
-    val inf = rememberInfiniteTransition(label = "wave")
-    val barFactors = List(5) { idx ->
-        inf.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(tween(260 + idx * 90, easing = LinearEasing), RepeatMode.Reverse),
-            label = "b$idx"
-        )
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        barFactors.forEach { f ->
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height((18f * f.value).dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(color)
-            )
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HudTab(
+private fun CoreHomeTab(
     app: KrishnaApp,
-    onStartVoice: () -> Unit,
-    onToggleWakeWord: (Boolean) -> Unit
+    onTalkClick: () -> Unit,
+    onOpenChat: () -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenAutomation: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+    onOpenMummy: () -> Unit
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
     val reply by KrishnaRuntimeState.lastReply.collectAsState()
-    val lastError by KrishnaRuntimeState.lastError.collectAsState()
+    val error by KrishnaRuntimeState.lastError.collectAsState()
     val health by KrishnaRuntimeState.health.collectAsState()
-    val guardianOn by KrishnaRuntimeState.guardianRunning.collectAsState()
-    val wakeOn by KrishnaRuntimeState.wakeWordRunning.collectAsState()
-    val accessOn by KrishnaRuntimeState.accessibilityConnected.collectAsState()
-    val logs by KrishnaRuntimeState.logs.collectAsState()
-    val notifications by KrishnaRuntimeState.notifications.collectAsState()
-
-    var commandText by remember { mutableStateOf("") }
-    var activeMode by remember { mutableStateOf(app.settings.safetyMode) }
+    val mode by KrishnaRuntimeState.activeMode.collectAsState()
+    val backendStatus by KrishnaRuntimeState.backendStatus.collectAsState()
+    val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
+    val isMuted by KrishnaRuntimeState.isMuted.collectAsState()
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { Spacer(Modifier.height(6.dp)) }
+
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = KrishnaCard),
-                border = BorderStroke(1.dp, if (wakeOn) KrishnaEmerald.copy(alpha = 0.55f) else KrishnaBorder),
-                shape = RoundedCornerShape(20.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AnimatedChakraOrb(status, primary, secondary)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${app.settings.assistantName} v2.0",
-                                color = KrishnaText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                            Text(
-                                text = "${status.name} • " +
-                                    (if (guardianOn) "24/7 ON" else "Guardian OFF") +
-                                    " • " + (if (accessOn) "Linked" else "No Access"),
-                                color = if (guardianOn) KrishnaEmerald else KrishnaAmber,
-                                fontSize = 11.sp
-                            )
-                        }
-                        if (status == AgentStatus.LISTENING || status == AgentStatus.ACTING) {
-                            ListeningWaveform(primary)
-                        }
-                        if (status != AgentStatus.IDLE) {
-                            IconButton(onClick = { app.orchestrator.emergencyStop() }) {
-                                Icon(Icons.Default.Stop, contentDescription = "Stop", tint = KrishnaCoral)
-                            }
+                StatusBadge(backendStatus, if (backendStatus.contains("Error")) KrishnaCoral else KrishnaEmerald)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = {
+                        val next = !isMuted
+                        KrishnaRuntimeState.setMuted(next)
+                        if (next) app.voiceEngine.stopSpeaking()
+                    }) {
+                        Icon(
+                            imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Mute toggle",
+                            tint = if (isMuted) KrishnaCoral else primary
+                        )
+                    }
+                    if (status == AgentStatus.SPEAKING || status == AgentStatus.ACTING || status == AgentStatus.LISTENING) {
+                        IconButton(onClick = { app.orchestrator.emergencyStop() }) {
+                            Icon(Icons.Default.Stop, contentDescription = "Stop", tint = KrishnaCoral)
                         }
                     }
+                }
+            }
+        }
 
-                    if (status == AgentStatus.THINKING) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp)), color = primary)
-                    }
-
+        item {
+            AnimatedVisibility(visible = !error.isNullOrBlank()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF2B111B)),
+                    border = BorderStroke(1.dp, KrishnaCoral),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (wakeOn) "Sun raha hoon: \"Hey ${app.settings.customWakeWord}\" boliye"
-                            else "Hands-free \"Hey ${app.settings.customWakeWord}\" Wake",
-                            color = if (wakeOn) KrishnaEmerald else KrishnaMuted,
-                            fontSize = 12.sp
-                        )
-                        Switch(checked = wakeOn, onCheckedChange = onToggleWakeWord)
+                        Text(error.orEmpty(), color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { KrishnaRuntimeState.setError(null) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = KrishnaCoral, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
         }
 
-        // Friendly dismissible error banner
         item {
-            AnimatedVisibility(visible = lastError != null) {
-                lastError?.let { err ->
+            Spacer(Modifier.height(4.dp))
+            AnimatedJarvisCore(status = status, accent = primary, secondary = secondary, onClick = onTalkClick)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = app.settings.assistantName.uppercase(),
+                color = primary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 22.sp,
+                letterSpacing = 2.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = statusDisplayText(status),
+                color = if (status == AgentStatus.BLOCKED || status == AgentStatus.ERROR) KrishnaCoral else KrishnaMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(6.dp))
+            AudioWaveformBars(active = status in setOf(AgentStatus.LISTENING, AgentStatus.SPEAKING, AgentStatus.THINKING), color = primary)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = reply,
+                color = KrishnaText,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                StatusBadge("Mode: ${mode.label}", primary)
+                StatusBadge(if (guardianRunning) "24/7 Guardian ON" else "Guardian OFF", if (guardianRunning) KrishnaEmerald else KrishnaMuted)
+                Box(modifier = Modifier.clickable { onOpenMummy() }) {
+                    StatusBadge(
+                        if (app.settings.mummyModeEnabled) "Mummy: ${app.settings.mummyStrictnessLevel.label}" else "Mummy Mode (Tap)",
+                        if (app.settings.mummyModeEnabled) KrishnaAmber else KrishnaMuted
+                    )
+                }
+            }
+        }
+
+        item {
+            // 5 requested main JARVIS action buttons
+            Button(
+                onClick = onTalkClick,
+                colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = Color(0xFF03141C)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Talk to Krishna", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenChat, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.weight(1f)) {
+                    Text("Type a message", fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(onClick = onOpenApps, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.weight(1f)) {
+                    Text("Open Apps", fontSize = 12.sp, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenAutomation, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.weight(1f)) {
+                    Text("Smart Automation", fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(onClick = onOpenAiSettings, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.weight(1f)) {
+                    Text("AI Settings", fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+
+        item {
+            SectionCard("Live Device Health & RAM Cleaner") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    HealthMetric("Battery", "${health.batteryPercent}%", if (health.batteryPercent <= 20) KrishnaCoral else KrishnaEmerald)
+                    HealthMetric("Temp", "${"%.1f".format(health.temperatureCelsius)}°C", if (health.temperatureCelsius >= 42f) KrishnaCoral else primary)
+                    HealthMetric("RAM Free", "${health.ramFreeMb} MB", secondary)
+                    HealthMetric("Storage", "${"%.1f".format(health.storageFreeGb)} GB", KrishnaText)
+                }
+                Text("Network: ${health.networkStatus}", color = KrishnaMuted, fontSize = 11.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { app.orchestrator.cleanBackgroundAppsNow() },
+                        colors = ButtonDefaults.buttonColors(containerColor = KrishnaEmerald, contentColor = Color(0xFF021F16)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clean RAM", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val res = app.appCleaner.closeActiveAndClean(KrishnaAccessibilityService.instance)
+                            val msg = if (res.closedActiveApp) "Active app exited + ${res.clearedAppsCount} idle apps cleaned!"
+                            else "${res.clearedAppsCount} idle apps cleaned (Accessibility ON karein active app exit ke liye)."
+                            KrishnaRuntimeState.setReply(msg)
+                            KrishnaRuntimeState.updateHealth(app.healthMonitor.capture())
+                        },
+                        border = BorderStroke(1.dp, KrishnaBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Close Active", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(10.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatTab(
+    app: KrishnaApp,
+    onMicClick: () -> Unit,
+    onPickImage: (String) -> Unit
+) {
+    val messages by KrishnaRuntimeState.chatMessages.collectAsState()
+    val activeMode by KrishnaRuntimeState.activeMode.collectAsState()
+    val status by KrishnaRuntimeState.agentStatus.collectAsState()
+    var autoMode by remember { mutableStateOf(app.settings.autoDetectMode) }
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val primary = MaterialTheme.colorScheme.primary
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AiMode.entries.forEach { m ->
+                FilterChip(
+                    selected = !autoMode && activeMode == m,
+                    onClick = {
+                        autoMode = false
+                        app.settings.autoDetectMode = false
+                        app.settings.activeAiMode = m
+                        KrishnaRuntimeState.setActiveMode(m)
+                    },
+                    label = { Text(m.label, fontSize = 10.sp) }
+                )
+            }
+            FilterChip(
+                selected = autoMode,
+                onClick = {
+                    autoMode = !autoMode
+                    app.settings.autoDetectMode = autoMode
+                },
+                label = { Text("Auto", fontSize = 10.sp) }
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { app.orchestrator.summarizeConversation() }, modifier = Modifier.weight(1f)) {
+                Text("Summarize", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = { onPickImage(input) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Vision", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = {
+                app.localDb.clearChatMessages()
+                KrishnaRuntimeState.setChatMessages(emptyList())
+            }) {
+                Text("Clear", fontSize = 11.sp, color = KrishnaCoral)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = KrishnaSurface), border = BorderStroke(1.dp, KrishnaBorder)) {
+                        Text(
+                            "Kuch bhi poochiye ya bolein: \"Chrome kholo\", \"YouTube par AI tutorial search karo\", \"Meri battery kitni hai?\", \"Note banao homework\", ya Vision se screenshot analyze karwayein.",
+                            color = KrishnaMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
+            items(messages, key = { "${it.id}_${it.timestampMs}" }) { msg ->
+                val isUser = msg.role == "user"
+                val sources = remember(msg.sourcesJson) { parseSources(msg.sourcesJson) }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+                ) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = KrishnaCoral.copy(alpha = 0.14f)),
-                        border = BorderStroke(1.dp, KrishnaCoral.copy(alpha = 0.5f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isUser) primary.copy(alpha = 0.2f) else KrishnaCard
+                        ),
+                        border = BorderStroke(1.dp, if (isUser) primary.copy(alpha = 0.55f) else KrishnaBorder),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = KrishnaCoral)
-                            Spacer(Modifier.width(8.dp))
-                            Text(err, color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { KrishnaRuntimeState.setError(null) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = KrishnaMuted)
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                "${if (isUser) "You" else app.settings.assistantName} • ${msg.mode.label}",
+                                color = if (isUser) primary else KrishnaEmerald,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(msg.content, color = KrishnaText, fontSize = 13.sp)
+                            if (sources.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    sources.forEach { s ->
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { app.orchestrator.openWebsite(s.url) },
+                                            label = { Text(s.title.take(26), fontSize = 10.sp) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -381,566 +543,496 @@ private fun HudTab(
             }
         }
 
-        // Safety Mode selector (all 3 modes)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("SAFETY MODE", color = KrishnaMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SafetyMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = activeMode == mode,
-                            onClick = {
-                                activeMode = mode
-                                app.settings.safetyMode = mode
-                                KrishnaRuntimeState.addLog("MODE", "Mode -> ${mode.title}")
-                            },
-                            label = { Text(mode.title, fontSize = 12.sp) }
-                        )
-                    }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconButton(onClick = if (status == AgentStatus.SPEAKING) ({ app.voiceEngine.stopSpeaking() }) else onMicClick) {
+                Icon(
+                    imageVector = if (status == AgentStatus.SPEAKING) Icons.Default.Stop else Icons.Default.Mic,
+                    contentDescription = "Voice",
+                    tint = if (status == AgentStatus.SPEAKING) KrishnaCoral else primary
+                )
+            }
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Type command or question...", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = {
+                if (input.isNotBlank()) {
+                    app.orchestrator.submitCommand(input, source = "text")
+                    input = ""
                 }
+            }) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = primary)
             }
-        }
-
-        // Voice + Text Command Center
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = KrishnaCard),
-                border = BorderStroke(1.dp, KrishnaBorder),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = commandText,
-                        onValueChange = { commandText = it },
-                        placeholder = { Text("Boliye: Play Store kholo, Chrome search, ya whatsapp...", color = KrishnaMuted) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onStartVoice,
-                            colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = Color(0xFF03141C)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Speak", fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = {
-                                val cmd = commandText.trim()
-                                if (cmd.isNotEmpty()) {
-                                    app.orchestrator.submitCommand(cmd)
-                                    commandText = ""
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = secondary, contentColor = Color(0xFF032018)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Run", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "Play Store kholo",
-                            "Chrome kholo",
-                            "youtube.com kholo",
-                            "Phone check karo",
-                            "Camera video record"
-                        ).forEach { sample ->
-                            OutlinedButton(
-                                onClick = { app.orchestrator.submitCommand(sample) },
-                                border = BorderStroke(1.dp, KrishnaBorder),
-                                shape = RoundedCornerShape(999.dp)
-                            ) { Text(sample, fontSize = 11.sp, color = KrishnaText) }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(primary.copy(alpha = 0.09f), RoundedCornerShape(12.dp))
-                            .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                            .padding(10.dp)
-                    ) { Text(reply, color = KrishnaText, fontSize = 13.sp) }
-                }
-            }
-        }
-
-        // Health cards
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("24/7 PHONE HEALTH", color = KrishnaMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                IconButton(onClick = { KrishnaRuntimeState.updateHealth(app.healthMonitor.capture()) }, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = primary, modifier = Modifier.size(16.dp))
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                HealthMetricCard("Battery", "${health.batteryPercent}%", if (health.isCharging) "Charging" else "Battery", !health.isCharging && health.batteryPercent <= app.settings.lowBatteryPercent, Modifier.weight(1f))
-                HealthMetricCard("Temp", "${"%.1f".format(health.temperatureCelsius)}°C", if (health.temperatureCelsius >= app.settings.tempAlertCelsius) "High!" else "Normal", health.temperatureCelsius >= app.settings.tempAlertCelsius, Modifier.weight(1f))
-                HealthMetricCard("RAM Free", "${"%.1f".format(health.ramFreeMb / 1024f)}G", health.networkStatus, false, Modifier.weight(1f))
-            }
-        }
-
-        if (notifications.isNotEmpty()) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(14.dp)) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("RECENT NOTIFICATIONS (OTP REDACTED)", color = primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        notifications.take(3).forEach { n ->
-                            Text("[${n.appLabel}] ${n.title}: ${n.text}", color = KrishnaText, fontSize = 12.sp, maxLines = 2)
-                        }
-                    }
-                }
-            }
-        }
-
-        item { Text("LIVE ACTION LOG", color = KrishnaMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
-        if (logs.isEmpty()) {
-            item { Text("Koi log nahi hai abhi. Upar quick button ya mic try karein!", color = KrishnaMuted, fontSize = 12.sp) }
-        } else {
-            items(logs.take(25), key = { it.id }) { LogRow(it) }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppsAndWebTab(app: KrishnaApp) {
+private fun AppsTab(app: KrishnaApp) {
     val context = LocalContext.current
-    val primary = MaterialTheme.colorScheme.primary
-    var webInput by remember { mutableStateOf("") }
-    var playInput by remember { mutableStateOf("") }
-    var appFilter by remember { mutableStateOf("") }
+    val pm = context.packageManager
+    val favorites by KrishnaRuntimeState.favoritePackages.collectAsState()
+    val aliases by KrishnaRuntimeState.voiceAliases.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var webOrStoreQuery by remember { mutableStateOf("") }
+    var aliasPhrase by remember { mutableStateOf("") }
+    var aliasPkg by remember { mutableStateOf("com.android.chrome") }
+    var aliasLabel by remember { mutableStateOf("Chrome") }
 
-    val allApps = remember(context) {
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val allApps = remember {
         runCatching {
-            pm.queryIntentActivities(mainIntent, 0)
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(intent, 0)
                 .mapNotNull { info ->
                     val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                    if (pkg == context.packageName) return@mapNotNull null
-                    InstalledAppItem(label = info.loadLabel(pm).toString(), packageName = pkg)
+                    val label = info.loadLabel(pm).toString()
+                    InstalledAppItem(label, pkg)
                 }
                 .distinctBy { it.packageName }
                 .sortedBy { it.label.lowercase() }
         }.getOrDefault(emptyList())
     }
-
-    val filtered = remember(allApps, appFilter) {
-        val q = appFilter.trim().lowercase()
-        if (q.isEmpty()) allApps else allApps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+    val filtered = remember(allApps, query, favorites) {
+        allApps.filter {
+            query.isBlank() || it.label.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true)
+        }.sortedByDescending { favorites.contains(it.packageName) }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Language, contentDescription = null, tint = primary)
-                        Text("Chrome & Websites Launcher", color = primary, fontWeight = FontWeight.Bold)
+            SectionCard("Quick Android Controls & Web") {
+                OutlinedTextField(
+                    value = webOrStoreQuery,
+                    onValueChange = { webOrStoreQuery = it },
+                    label = { Text("URL, search term, place, or number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    QuickChip("Play Store") { app.orchestrator.openPlayStore(webOrStoreQuery) }
+                    QuickChip("Chrome / Web") {
+                        val q = webOrStoreQuery.trim()
+                        if (q.contains('.') && !q.contains(' ')) app.orchestrator.openWebsite(q)
+                        else if (q.isNotEmpty()) app.orchestrator.searchWebInChrome(q)
+                        else app.orchestrator.openWebsite("https://www.google.com")
                     }
-                    OutlinedTextField(
-                        value = webInput,
-                        onValueChange = { webInput = it },
-                        placeholder = { Text("Website ya search (e.g. youtube.com, cricket score)", color = KrishnaMuted) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            val input = webInput.trim()
-                            if (input.isEmpty()) app.orchestrator.submitCommand("Chrome kholo")
-                            else if (input.contains('.') && !input.contains(' ')) app.orchestrator.openWebsite(input)
-                            else app.orchestrator.searchWebInChrome(input)
-                        }, modifier = Modifier.weight(1f)) { Text("Open in Chrome") }
-                        OutlinedButton(onClick = { app.orchestrator.openWebsite("https://www.google.com") }) { Text("Google") }
-                    }
+                    QuickChip("YouTube Search") { app.orchestrator.openYouTubeSearch(webOrStoreQuery.ifBlank { "AI tutorial" }) }
+                    QuickChip("Google Maps") { app.orchestrator.openMapsSearch(webOrStoreQuery.ifBlank { "India" }) }
+                    QuickChip("Calculator") { app.orchestrator.openCalculator() }
+                    QuickChip("Settings") { app.orchestrator.openSettingsScreen("main") }
+                    QuickChip("Dial Screen") { app.orchestrator.openDialScreen(webOrStoreQuery) }
+                    QuickChip("Email Draft") { app.orchestrator.prepareEmailDraft("", "$webOrStoreQuery|") }
                 }
             }
         }
 
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Shop, contentDescription = null, tint = KrishnaEmerald)
-                        Text("Google Play Store Launcher", color = KrishnaEmerald, fontWeight = FontWeight.Bold)
-                    }
+            SectionCard("Custom Voice Aliases") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
-                        value = playInput,
-                        onValueChange = { playInput = it },
-                        placeholder = { Text("App search (e.g. WhatsApp, Telegram, CapCut)", color = KrishnaMuted) },
+                        value = aliasPhrase,
+                        onValueChange = { aliasPhrase = it },
+                        label = { Text("Phrase (e.g. bhai padhai)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { app.orchestrator.openPlayStore(playInput) }, modifier = Modifier.weight(1f)) {
-                            Text(if (playInput.isBlank()) "Open Play Store" else "Search Play Store")
+                    OutlinedTextField(
+                        value = aliasLabel,
+                        onValueChange = { aliasLabel = it },
+                        label = { Text("App name") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.7f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = aliasPkg,
+                        onValueChange = { aliasPkg = it },
+                        label = { Text("Package (e.g. com.android.chrome)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = {
+                        if (aliasPhrase.isNotBlank() && aliasPkg.isNotBlank()) {
+                            app.localDb.saveVoiceAlias(aliasPhrase, aliasPkg, aliasLabel.ifBlank { aliasPkg })
+                            KrishnaRuntimeState.setVoiceAliases(app.localDb.getVoiceAliases())
+                            aliasPhrase = ""
                         }
+                    }) { Icon(Icons.Default.Add, contentDescription = "Add alias") }
+                }
+                aliases.forEach { a ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("\"${a.aliasPhrase}\" → ${a.targetLabel}", color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            app.localDb.deleteVoiceAlias(a.id)
+                            KrishnaRuntimeState.setVoiceAliases(app.localDb.getVoiceAliases())
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
                     }
                 }
             }
         }
 
         item {
-            Text("ALL INSTALLED & SIDELOADED APPS (${allApps.size})", color = KrishnaMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
             OutlinedTextField(
-                value = appFilter,
-                onValueChange = { appFilter = it },
-                placeholder = { Text("Search any app...", color = KrishnaMuted) },
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search ${allApps.size} installed / sideloaded apps") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
         items(filtered, key = { it.packageName }) { item ->
+            val isFav = favorites.contains(item.packageName)
+            val iconBmp = remember(item.packageName) { loadAppIconBitmap(pm, item.packageName) }
             Card(
-                colors = CardDefaults.cardColors(containerColor = KrishnaSurface),
-                border = BorderStroke(1.dp, KrishnaBorder),
-                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = KrishnaCard),
+                border = BorderStroke(1.dp, if (isFav) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else KrishnaBorder),
                 modifier = Modifier.fillMaxWidth().clickable {
-                    app.orchestrator.submitCommand("open ${item.packageName}")
+                    runCatching {
+                        val launch = pm.getLaunchIntentForPackage(item.packageName)
+                        if (launch != null) {
+                            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            KrishnaRuntimeState.setActivePackage(item.packageName)
+                        } else app.orchestrator.openPlayStore(item.label)
+                    }
                 }
             ) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.label, color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(item.packageName, color = KrishnaMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (iconBmp != null) {
+                        Image(bitmap = iconBmp, contentDescription = item.label, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)))
+                    } else {
+                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(KrishnaSurface))
                     }
-                    Text("Open", color = primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(item.label, color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.packageName, color = KrishnaMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = {
+                        val updated = if (isFav) favorites - item.packageName else favorites + item.packageName
+                        app.settings.favoritePackages = updated
+                        KrishnaRuntimeState.setFavoritePackages(updated)
+                    }) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFav) KrishnaAmber else KrishnaMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(onClick = { app.appCleaner.openAppInfoForManualForceStop(item.packageName) }) {
+                        Icon(Icons.Default.Info, contentDescription = "App Info / Force Stop", tint = KrishnaMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HealthMetricCard(label: String, value: String, sub: String, alert: Boolean, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = if (alert) KrishnaAmber.copy(alpha = 0.14f) else KrishnaCard),
-        border = BorderStroke(1.dp, if (alert) KrishnaAmber else KrishnaBorder),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(label, color = KrishnaMuted, fontSize = 11.sp)
-            Text(value, color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(sub, color = if (alert) KrishnaAmber else KrishnaEmerald, fontSize = 10.sp)
-        }
-    }
-}
-
-@Composable
-private fun LogRow(entry: ActionLogEntry) {
-    val formatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    val tagColor = when (entry.level) {
-        LogLevel.OK -> KrishnaEmerald
-        LogLevel.WARN -> KrishnaAmber
-        LogLevel.BLOCK -> KrishnaCoral
-        LogLevel.INFO -> MaterialTheme.colorScheme.primary
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().background(KrishnaSurface, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(formatter.format(Date(entry.timestampMs)), color = KrishnaMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-        Text(entry.tag, color = tagColor, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        Text(entry.message, color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun PermissionsTab(
-    app: KrishnaApp,
-    onRequestRuntimePermissions: () -> Unit,
-    onToggleWakeWord: (Boolean) -> Unit
-) {
-    val context = LocalContext.current
-    val primary = MaterialTheme.colorScheme.primary
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val accessibilityOn by KrishnaRuntimeState.accessibilityConnected.collectAsState()
-    val guardianOn by KrishnaRuntimeState.guardianRunning.collectAsState()
-    val wakeOn by KrishnaRuntimeState.wakeWordRunning.collectAsState()
-
-    var refreshTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshTick++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val corePermsGranted = remember(refreshTick, context) {
-        val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val cam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
-        mic && cam && notif
-    }
-    val notifListenerOn = remember(refreshTick, context) {
-        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-    }
-    val batteryIgnored = remember(refreshTick, context) {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("PHONE SETUP CHECKLIST", color = primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Permissions ON karte hi badges GREEN ho jayenge:", color = KrishnaMuted, fontSize = 12.sp)
-                }
-                IconButton(onClick = { refreshTick++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = primary) }
-            }
-        }
-        item { PermissionCard("1. Mic, Camera & Notifications", "Voice sunne, camera kholne aur alerts dikhane ke liye.", corePermsGranted, if (corePermsGranted) "Granted" else "Grant", onRequestRuntimePermissions) }
-        item {
-            PermissionCard("2. Accessibility Service", "Sab apps mein click/type control (UPI/banking/Play Billing blocked).", accessibilityOn, if (accessibilityOn) "Active" else "Enable") {
-                runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            }
-        }
-        item {
-            PermissionCard("3. Notification Listener", "Messages/alerts padhne ke liye (OTP auto-redacted).", notifListenerOn, if (notifListenerOn) "Active" else "Enable") {
-                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            }
-        }
-        item {
-            PermissionCard("4. Battery Unrestricted (24/7)", "Android ko background service band karne se rokne ke liye.", batteryIgnored, if (batteryIgnored) "Unrestricted" else "Allow") {
-                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-                runCatching { context.startActivity(i) }.onFailure {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                }
-            }
-        }
-        item {
-            PermissionCard("5. 24/7 Guardian + Watchdog", "Boot restart + 15-min WorkManager recovery + health alerts.", guardianOn, if (guardianOn) "Stop" else "Start") {
-                if (guardianOn) {
-                    app.settings.guardianEnabled = false
-                    KrishnaGuardianService.stop(context)
-                } else {
-                    app.settings.guardianEnabled = true
-                    GuardianWatchdogWorker.schedule(context)
-                    KrishnaGuardianService.start(context)
-                }
-            }
-        }
-        item {
-            PermissionCard("6. Hands-Free \"Hey ${app.settings.customWakeWord}\" Wake", "Optional lagatar voice wake (extra battery + green mic dot).", wakeOn, if (wakeOn) "Pause" else "Enable") {
-                onToggleWakeWord(!wakeOn)
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = primary.copy(alpha = 0.08f)), border = BorderStroke(1.dp, primary.copy(alpha = 0.35f)), shape = RoundedCornerShape(14.dp)) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Zero-Battery Voice Launch", color = primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("• \"Hey Google, open KRISHNA AI\" boliye ya icon long-press karke Speak tap karein.\n• Quick Settings mein 'KRISHNA AI' tile add karein — kisi bhi app se 1-tap voice!", color = KrishnaText, fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionCard(title: String, desc: String, enabled: Boolean, actionLabel: String, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = KrishnaCard),
-        border = BorderStroke(1.dp, if (enabled) KrishnaEmerald.copy(alpha = 0.5f) else KrishnaBorder),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (enabled) Icons.Default.CheckCircle else Icons.Default.Warning, contentDescription = null, tint = if (enabled) KrishnaEmerald else KrishnaAmber)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(desc, color = KrishnaMuted, fontSize = 11.sp)
-            }
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = onClick) { Text(actionLabel, fontSize = 12.sp) }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsTab(app: KrishnaApp, onToggleWakeWord: (Boolean) -> Unit) {
+private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val primary = MaterialTheme.colorScheme.primary
-    val wakeOn by KrishnaRuntimeState.wakeWordRunning.collectAsState()
-    val currentTheme by KrishnaRuntimeState.accentTheme.collectAsState()
+    val memories by KrishnaRuntimeState.memories.collectAsState()
+    val notes by KrishnaRuntimeState.notes.collectAsState()
+    val reminders by KrishnaRuntimeState.reminders.collectAsState()
+    val history by KrishnaRuntimeState.commandHistory.collectAsState()
+    var sub by remember { mutableIntStateOf(0) }
+    var memKey by remember { mutableStateOf("") }
+    var memVal by remember { mutableStateOf("") }
+    var memError by remember { mutableStateOf<String?>(null) }
+    var noteTitle by remember { mutableStateOf("") }
+    var noteBody by remember { mutableStateOf("") }
+    var remTitle by remember { mutableStateOf("") }
+    var remMins by remember { mutableStateOf("60") }
+    var remDaily by remember { mutableStateOf(false) }
+    var showClearDialog by remember { mutableStateOf(false) }
+    val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()) }
 
-    var apiKey by remember { mutableStateOf(app.settings.geminiApiKey) }
-    var showKey by remember { mutableStateOf(false) }
-    var selectedModel by remember { mutableStateOf(app.settings.geminiModel) }
-    var assistantName by remember { mutableStateOf(app.settings.assistantName) }
-    var wakeWordText by remember { mutableStateOf(app.settings.customWakeWord) }
-    var speechRate by remember { mutableFloatStateOf(app.settings.speechRate) }
-    var voiceEnabled by remember { mutableStateOf(app.settings.voiceRepliesEnabled) }
-    var bootStart by remember { mutableStateOf(app.settings.autoStartOnBoot) }
-    var proactiveAlerts by remember { mutableStateOf(app.settings.proactiveAlertsEnabled) }
-    var trustedSet by remember { mutableStateOf(app.settings.trustedPackages) }
-    var appFilter by remember { mutableStateOf("") }
-    var savedMsg by remember { mutableStateOf("") }
-    var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-
-    val installedApps = remember(context) {
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        runCatching {
-            pm.queryIntentActivities(mainIntent, 0)
-                .mapNotNull { info ->
-                    val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                    if (pkg == context.packageName || SecurityPolicy.isPackageBlocked(pkg)) return@mapNotNull null
-                    InstalledAppItem(label = info.loadLabel(pm).toString(), packageName = pkg)
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Memory & Automation", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row {
+                IconButton(onClick = onExportDataJson) {
+                    Icon(Icons.Default.Download, contentDescription = "Export JSON", tint = MaterialTheme.colorScheme.primary)
                 }
-                .distinctBy { it.packageName }
-                .sortedBy { it.label.lowercase() }
-        }.getOrDefault(emptyList())
-    }
-    val filteredApps = remember(installedApps, appFilter) {
-        val q = appFilter.trim().lowercase()
-        if (q.isEmpty()) installedApps else installedApps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
-    }
-
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Customization card
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Customize KRISHNA AI", color = primary, fontWeight = FontWeight.Bold)
-                    Text("Theme Accent:", color = KrishnaMuted, fontSize = 12.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AccentTheme.entries.forEach { t ->
-                            FilterChip(
-                                selected = currentTheme == t,
-                                onClick = {
-                                    app.settings.accentTheme = t
-                                    KrishnaRuntimeState.setAccentTheme(t)
-                                },
-                                label = { Text(t.label, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(value = assistantName, onValueChange = { assistantName = it }, label = { Text("Assistant Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = wakeWordText, onValueChange = { wakeWordText = it }, label = { Text("Custom Wake Word (e.g. krishna)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Voice Speed: ${"%.2f".format(speechRate)}x", color = KrishnaMuted, fontSize = 12.sp)
-                    Slider(value = speechRate, onValueChange = { speechRate = it; app.settings.speechRate = it; app.voiceEngine.speechRate = it }, valueRange = 0.8f..1.4f)
-                    Button(onClick = {
-                        app.settings.assistantName = assistantName
-                        app.settings.customWakeWord = wakeWordText
-                        savedMsg = "Customization saved!"
-                    }) { Text("Save Customization") }
+                IconButton(onClick = { showClearDialog = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Clear all", tint = KrishnaCoral)
                 }
             }
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Memories", "Notes", "Reminders", "History").forEachIndexed { i, title ->
+                FilterChip(selected = sub == i, onClick = { sub = i }, label = { Text(title, fontSize = 12.sp) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
 
-        // Gemini AI card
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Google AI / Gemini Brain", color = primary, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (app.settings.usingEncryptedStorage) "Key encrypted locally (AES-256)."
-                        else "Private app storage used.",
-                        color = KrishnaMuted, fontSize = 11.sp
-                    )
-                    OutlinedTextField(
-                        value = apiKey, onValueChange = { apiKey = it }, label = { Text("Gemini API Key") },
-                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") }
-                        Button(onClick = { app.settings.geminiApiKey = apiKey; savedMsg = "API Key saved!" }) { Text("Save Key") }
-                        OutlinedButton(enabled = !testing, onClick = {
-                            app.settings.geminiApiKey = apiKey
-                            testing = true; testResult = null
-                            scope.launch {
-                                testResult = app.geminiClient.testConnection(apiKey, selectedModel)
-                                testing = false
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (sub) {
+                0 -> {
+                    item {
+                        SectionCard("Add User-Approved Memory") {
+                            Text("Passwords, OTPs, API keys & card numbers are automatically rejected.", color = KrishnaMuted, fontSize = 11.sp)
+                            OutlinedTextField(memKey, { memKey = it }, label = { Text("Topic / Key (e.g. Exam goal)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(memVal, { memVal = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            memError?.let { Text(it, color = KrishnaCoral, fontSize = 11.sp) }
+                            Button(onClick = {
+                                if (memKey.isNotBlank() && memVal.isNotBlank()) {
+                                    val id = app.localDb.saveMemory("preference", memKey, memVal)
+                                    if (id < 0) memError = "Blocked: secret/password/OTP data cannot be saved as memory."
+                                    else {
+                                        memError = null; memKey = ""; memVal = ""
+                                        KrishnaRuntimeState.setMemories(app.localDb.getMemories())
+                                    }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save Memory") }
+                        }
+                    }
+                    items(memories, key = { it.id }) { m ->
+                        Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.key, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(m.value, color = KrishnaText, fontSize = 12.sp)
+                                }
+                                IconButton(onClick = {
+                                    app.localDb.deleteMemory(m.id)
+                                    KrishnaRuntimeState.setMemories(app.localDb.getMemories())
+                                }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
                             }
-                        }) { Text(if (testing) "..." else "Test") }
+                        }
                     }
-                    if (testing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = primary)
-                    testResult?.let { (ok, msg) -> Text(msg, color = if (ok) KrishnaEmerald else KrishnaCoral, fontSize = 12.sp) }
-
-                    SecureSettingsStore.AVAILABLE_MODELS.forEach { (modelId, label) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .background(if (selectedModel == modelId) primary.copy(alpha = 0.14f) else KrishnaSurface)
-                                .clickable { selectedModel = modelId; app.settings.geminiModel = modelId }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(modelId, color = KrishnaText, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                                Text(label, color = KrishnaMuted, fontSize = 11.sp)
+                }
+                1 -> {
+                    item {
+                        SectionCard("Create Note") {
+                            OutlinedTextField(noteTitle, { noteTitle = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(noteBody, { noteBody = it }, label = { Text("Note body") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                            Button(onClick = {
+                                if (noteBody.isNotBlank()) {
+                                    app.orchestrator.createNote(noteTitle.ifBlank { "Quick Note" }, noteBody)
+                                    noteTitle = ""; noteBody = ""
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save Note") }
+                        }
+                    }
+                    items(notes, key = { it.id }) { n ->
+                        Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(n.title, color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(n.body, color = KrishnaMuted, fontSize = 12.sp)
+                                }
+                                IconButton(onClick = {
+                                    app.localDb.deleteNote(n.id)
+                                    KrishnaRuntimeState.setNotes(app.localDb.getNotes())
+                                }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
                             }
-                            if (selectedModel == modelId) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = primary)
-                        }
-                    }
-                    if (savedMsg.isNotEmpty()) Text(savedMsg, color = KrishnaEmerald, fontSize = 12.sp)
-                }
-            }
-        }
-
-        // Voice & 24/7 behavior
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Voice & 24/7 Behavior", color = primary, fontWeight = FontWeight.Bold)
-                    ToggleRow("Hands-Free Wake Word (extra battery)", wakeOn) { onToggleWakeWord(it) }
-                    ToggleRow("Hinglish Voice Replies (TTS)", voiceEnabled) { voiceEnabled = it; app.settings.voiceRepliesEnabled = it }
-                    ToggleRow("Auto-Start after Restart", bootStart) { bootStart = it; app.settings.autoStartOnBoot = it }
-                    ToggleRow("Proactive Heat & Battery Alerts", proactiveAlerts) { proactiveAlerts = it; app.settings.proactiveAlertsEnabled = it }
-                    OutlinedButton(onClick = {
-                        app.voiceEngine.speechRate = speechRate
-                        app.voiceEngine.speak("Namaste Sir! Main ${app.settings.assistantName} hoon, sab systems online hain.")
-                    }) {
-                        Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Test Voice")
-                    }
-                }
-            }
-        }
-
-        // Trusted apps linker
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Trusted Apps (${installedApps.size})", color = primary, fontWeight = FontWeight.Bold)
-                    Text("Auto-Execute mode ke liye apps toggle karein:", color = KrishnaMuted, fontSize = 11.sp)
-                    OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, placeholder = { Text("Search apps...", color = KrishnaMuted) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    filteredApps.take(40).forEach { item ->
-                        val enabled = trustedSet.contains(item.packageName)
-                        ToggleRow("${item.label} (${item.packageName})", enabled) { on ->
-                            val next = trustedSet.toMutableSet().apply { if (on) add(item.packageName) else remove(item.packageName) }
-                            trustedSet = next; app.settings.trustedPackages = next
                         }
                     }
                 }
+                2 -> {
+                    item {
+                        SectionCard("Schedule Reminder (WorkManager)") {
+                            Text("Android Doze mode may shift exact timing slightly.", color = KrishnaMuted, fontSize = 11.sp)
+                            OutlinedTextField(remTitle, { remTitle = it }, label = { Text("Reminder title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(remMins, { remMins = it.filter { c -> c.isDigit() } }, label = { Text("Delay (min)") }, singleLine = true, modifier = Modifier.weight(1f))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Daily", color = KrishnaText, fontSize = 12.sp)
+                                    Switch(remDaily, { remDaily = it })
+                                }
+                            }
+                            Button(onClick = {
+                                if (remTitle.isNotBlank()) {
+                                    app.orchestrator.createReminder(remTitle, remMins.toLongOrNull() ?: 60L, remDaily)
+                                    remTitle = ""
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Set Reminder") }
+                        }
+                    }
+                    items(reminders, key = { it.id }) { r ->
+                        Card(colors = CardDefaults.cardColors(containerColor = KrishnaCard), border = BorderStroke(1.dp, KrishnaBorder)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(r.title, color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("${fmt.format(Date(r.triggerAtMs))} • ${if (r.repeatDaily) "Daily" else "Once"} • ${r.status}", color = KrishnaMuted, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = {
+                                    ReminderWorker.cancel(context, r.workRequestId, r.id, r.repeatDaily)
+                                    app.localDb.deleteReminder(r.id)
+                                    KrishnaRuntimeState.setReminders(app.localDb.getReminders())
+                                }) { Icon(Icons.Default.Delete, contentDescription = "Cancel", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    items(history, key = { it.id }) { h ->
+                        Card(colors = CardDefaults.cardColors(containerColor = KrishnaSurface), border = BorderStroke(1.dp, KrishnaBorder)) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text("[${h.source} • ${h.status}] ${h.command}", color = KrishnaText, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                                Text(h.resultSummary, color = KrishnaMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear all local data?") },
+            text = { Text("Chat history, memories, notes, reminders, and voice aliases will be deleted from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.localDb.clearAllUserData()
+                    app.refreshDbState()
+                    showClearDialog = false
+                }) { Text("Delete All", color = KrishnaCoral) }
+            },
+            dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun AnimatedJarvisCore(status: AgentStatus, accent: Color, secondary: Color, onClick: () -> Unit) {
+    val speedMs = when (status) {
+        AgentStatus.ACTING -> 1000
+        AgentStatus.THINKING -> 1300
+        AgentStatus.LISTENING, AgentStatus.SPEAKING -> 850
+        else -> 4400
+    }
+    val ringColor = when (status) {
+        AgentStatus.LISTENING, AgentStatus.ACTING -> KrishnaEmerald
+        AgentStatus.WAITING_APPROVAL -> KrishnaAmber
+        AgentStatus.BLOCKED, AgentStatus.ERROR -> KrishnaCoral
+        else -> accent
+    }
+    val inf = rememberInfiniteTransition(label = "jarvisCore")
+    val angle by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(speedMs, easing = LinearEasing)), label = "rot")
+    val pulse by inf.animateFloat(0.86f, 1.07f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "pls")
+
+    Box(
+        modifier = Modifier.size(152.dp).clip(CircleShape).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val rOuter = size.minDimension * 0.46f
+            val rInner = size.minDimension * 0.36f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(ringColor.copy(alpha = 0.25f), Color.Transparent)),
+                radius = rOuter * 1.08f
+            )
+            drawArc(ringColor, angle, 115f, false, Offset(cx - rOuter, cy - rOuter), Size(rOuter * 2, rOuter * 2), style = Stroke(6f, cap = StrokeCap.Round))
+            drawArc(secondary, angle + 150f, 85f, false, Offset(cx - rOuter, cy - rOuter), Size(rOuter * 2, rOuter * 2), style = Stroke(4.5f, cap = StrokeCap.Round))
+            drawArc(ringColor.copy(alpha = 0.55f), -angle * 1.2f, 140f, false, Offset(cx - rInner, cy - rInner), Size(rInner * 2, rInner * 2), style = Stroke(3.5f, cap = StrokeCap.Round))
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), ringColor, ringColor.copy(alpha = 0.15f))),
+                radius = size.minDimension * 0.2f * pulse
+            )
         }
     }
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+private fun AudioWaveformBars(active: Boolean, color: Color) {
+    val inf = rememberInfiniteTransition(label = "wave")
+    val phase by inf.animateFloat(0f, 6.28f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "p")
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
+        for (i in 0 until 7) {
+            val factor = if (active) (0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.7f))) else 0.22f
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height((20f * factor).dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (active) color else KrishnaBorder)
+            )
+        }
     }
 }
+
+@Composable
+private fun QuickChip(label: String, onClick: () -> Unit) {
+    FilterChip(selected = false, onClick = onClick, label = { Text(label, fontSize = 11.sp) })
+}
+
+@Composable
+private fun StatusBadge(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun HealthMetric(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(label, color = KrishnaMuted, fontSize = 10.sp)
+    }
+}
+
+private fun statusDisplayText(status: AgentStatus): String = when (status) {
+    AgentStatus.IDLE -> "System Ready"
+    AgentStatus.LISTENING -> "Listening..."
+    AgentStatus.THINKING -> "Processing..."
+    AgentStatus.SPEAKING -> "Speaking..."
+    AgentStatus.ACTING -> "Executing Action..."
+    AgentStatus.WAITING_APPROVAL -> "Waiting for Approval"
+    AgentStatus.BLOCKED -> "Blocked by Safety Policy"
+    AgentStatus.ERROR -> "Attention Needed"
+}
+
+private fun parseSources(json: String): List<WebSource> {
+    if (json.isBlank()) return emptyList()
+    return runCatching {
+        val arr = JSONArray(json)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url")
+                if (SecurityPolicy.sanitizeWebUrl(url) != null) add(WebSource(o.optString("title", url), url))
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun loadAppIconBitmap(pm: PackageManager, pkg: String): ImageBitmap? = runCatching {
+    val d: Drawable = pm.getApplicationIcon(pkg)
+    val bmp = if (d is BitmapDrawable && d.bitmap != null) {
+        d.bitmap
+    } else {
+        val w = d.intrinsicWidth.coerceAtLeast(64).coerceAtMost(128)
+        val h = d.intrinsicHeight.coerceAtLeast(64).coerceAtMost(128)
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(b)
+        d.setBounds(0, 0, c.width, c.height)
+        d.draw(c)
+        b
+    }
+    bmp.asImageBitmap()
+}.getOrNull()

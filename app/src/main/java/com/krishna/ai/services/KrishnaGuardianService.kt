@@ -39,6 +39,7 @@ class KrishnaGuardianService : Service() {
     private var lastHeatAlertMs = 0L
     private var lastBatteryAlertMs = 0L
     private var lastStorageAlertMs = 0L
+    private var lastAutoCleanMs = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -140,6 +141,20 @@ class KrishnaGuardianService : Service() {
                         KrishnaRuntimeState.addLog("STORAGE", msg, LogLevel.WARN)
                     }
                 }
+
+                if (app.settings.autoCleanBackgroundEnabled) {
+                    val now = System.currentTimeMillis()
+                    val needClean = snap.temperatureCelsius >= app.settings.tempAlertCelsius ||
+                        (snap.ramFreeMb in 1..app.settings.lowRamCleanMb)
+                    if (needClean && now - lastAutoCleanMs > ALERT_COOLDOWN_MS) {
+                        lastAutoCleanMs = now
+                        val res = app.appCleaner.cleanIdleBackgroundApps()
+                        val msg = "Sir, RAM/Temp ke kaaran ${res.clearedAppsCount} background apps saaf kiye. Free RAM: ${res.freeRamAfterMb} MB."
+                        KrishnaRuntimeState.addLog("CLEAN", msg, LogLevel.OK)
+                        sendAlertNotification("Auto RAM Cleanup", msg)
+                        if (app.settings.voiceRepliesEnabled) app.voiceEngine.speak(msg)
+                    }
+                }
                 delay(POLL_INTERVAL_MS)
             }
         }
@@ -216,11 +231,7 @@ class KrishnaGuardianService : Service() {
         fun start(context: Context) {
             runCatching {
                 val intent = Intent(context, KrishnaGuardianService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startForegroundService(intent)
             }.onFailure {
                 KrishnaRuntimeState.addLog("GUARDIAN", "Could not start service: ${it.message}", LogLevel.WARN)
             }

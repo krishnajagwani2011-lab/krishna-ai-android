@@ -2,6 +2,7 @@ package com.krishna.ai
 
 import com.krishna.ai.core.AgentActionType
 import com.krishna.ai.core.AgentStep
+import com.krishna.ai.core.AiMode
 import com.krishna.ai.core.PolicyDecision
 import com.krishna.ai.core.SafetyMode
 import com.krishna.ai.core.SecurityPolicy
@@ -75,5 +76,56 @@ class SecurityPolicyTest {
         val redacted = SecurityPolicy.redactOtpAndSecrets("Your OTP is 982341 for login.")
         assertFalse(redacted.contains("982341"))
         assertTrue(redacted.contains("REDACTED_OTP"))
+    }
+
+    @Test
+    fun protectsEssentialAndBankingPackagesFromBackgroundKill() {
+        assertTrue(SecurityPolicy.isProtectedFromKill("com.krishna.ai", "com.krishna.ai"))
+        assertTrue(SecurityPolicy.isProtectedFromKill("com.google.android.dialer", "com.krishna.ai"))
+        assertTrue(SecurityPolicy.isProtectedFromKill("com.android.deskclock", "com.krishna.ai"))
+        assertTrue(SecurityPolicy.isProtectedFromKill("com.google.android.apps.nbu.paisa.user", "com.krishna.ai"))
+        assertTrue(SecurityPolicy.isProtectedFromKill("com.android.systemui", "com.krishna.ai"))
+        assertFalse(SecurityPolicy.isProtectedFromKill("com.example.randomgame", "com.krishna.ai"))
+    }
+
+    @Test
+    fun rejectsSensitiveSecretsInConversationalMemory() {
+        assertTrue(SecurityPolicy.containsSensitiveSecret("password=mysecret"))
+        assertTrue(SecurityPolicy.containsSensitiveSecret("AIzaSyDummyFakeKey123456789012345"))
+        assertTrue(SecurityPolicy.containsSensitiveSecret("OTP 445566"))
+        assertTrue(SecurityPolicy.containsSensitiveSecret("4111 2222 3333 4444"))
+        assertFalse(SecurityPolicy.containsSensitiveSecret("Mera exam Maths ka Monday ko hai"))
+    }
+
+    @Test
+    fun detectsAppropriateAiModes() {
+        assertEquals(AiMode.CODING, SecurityPolicy.detectAiMode("Kotlin compile error debug karo"))
+        assertEquals(AiMode.STUDY, SecurityPolicy.detectAiMode("Class 10 Maths chapter explain karo"))
+        assertEquals(AiMode.WEB_SEARCH, SecurityPolicy.detectAiMode("latest Android news search"))
+        assertEquals(AiMode.PRODUCTIVITY, SecurityPolicy.detectAiMode("kal subah reminder banao"))
+        assertEquals(AiMode.AUTOMATION, SecurityPolicy.detectAiMode("Chrome kholo aur RAM clean karo"))
+        assertEquals(AiMode.ASSISTANT, SecurityPolicy.detectAiMode("Namaste kaise ho"))
+    }
+
+    @Test
+    fun allowsSafeCleanupAndNewUtilityActions() {
+        listOf(
+            AgentActionType.CLEAN_BACKGROUND_APPS,
+            AgentActionType.CLOSE_ACTIVE_APP,
+            AgentActionType.OPEN_YOUTUBE_SEARCH,
+            AgentActionType.OPEN_MAPS_SEARCH,
+            AgentActionType.OPEN_CALCULATOR,
+            AgentActionType.OPEN_SETTINGS,
+            AgentActionType.OPEN_DIAL_SCREEN,
+            AgentActionType.PREPARE_EMAIL_DRAFT,
+            AgentActionType.CREATE_NOTE,
+            AgentActionType.CREATE_REMINDER,
+            AgentActionType.SAVE_MEMORY
+        ).forEach { action ->
+            assertEquals(
+                PolicyDecision.ALLOW,
+                SecurityPolicy.evaluate(AgentStep(action), "", SafetyMode.SAFE_STEP_BY_STEP, emptySet())
+            )
+        }
     }
 }

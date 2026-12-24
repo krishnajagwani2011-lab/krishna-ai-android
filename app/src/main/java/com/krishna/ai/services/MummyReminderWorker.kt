@@ -1,0 +1,119 @@
+package com.krishna.ai.services
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.krishna.ai.MainActivity
+import com.krishna.ai.R
+import com.krishna.ai.core.KrishnaRuntimeState
+import com.krishna.ai.core.LogLevel
+import com.krishna.ai.data.KrishnaLocalDb
+import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.mummy.MummyModeEngine
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+/**
+ * WorkManager periodic worker for proactive Mummy Mode notifications (study, water, sleep, distraction).
+ * Strictly respects user pause toggle, configurable reminder frequency, and quiet hours.
+ */
+class MummyReminderWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : Worker(appContext, params) {
+
+    override fun doWork(): Result {
+        val settings = SecureSettingsStore(applicationContext)
+        if (!settings.mummyModeEnabled) return Result.success()
+
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        // Sleep reminders stay active at bedtime even if quiet hours start right at sleepHour
+        val isSleepTime = settings.mummySleepReminders && (hour == settings.mummySleepHour)
+        if (!isSleepTime && MummyModeEngine.isWithinQuietHours(hour, settings.mummyQuietStartHour, settings.mummyQuietEndHour)) {
+            return Result.success()
+        }
+
+        val unfinished = runCatching {
+            val db = KrishnaLocalDb(applicationContext)
+            val count = db.getReminders().count { it.status == "SCHEDULED" }
+            db.close()
+            count
+        }.getOrDefault(0)
+
+        val topic = MummyModeEngine.suggestTopicForCurrentTime(
+            hour24 = hour,
+            sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+            waterEnabled = settings.mummyWaterReminders,
+            studyPriority = settings.mummyStudyPriority,
+            unfinishedTaskCount = unfinished
+        )
+
+        val message = MummyModeEngine.pickMessage(
+            topic = topic,
+            level = settings.mummyStrictnessLevel,
+            unfinishedTaskCount = unfinished,
+            lastMessage = settings.mummyLastPrompt
+        )
+        settings.mummyLastPrompt = message
+
+        postNotification("Mummy Mode (${settings.mummyStrictnessLevel.label})", message)
+        KrishnaRuntimeState.addLog("MUMMY", message, LogLevel.INFO)
+        KrishnaRuntimeState.setReply(message)
+        return Result.success()
+    }
+
+    private fun postNotification(title: String, body: String) {
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_MUMMY, "KRISHNA AI Mummy Mode", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Caring study, water, sleep, and focus reminders."
+            }
+        )
+        val pi = PendingIntent.getActivity(
+            applicationContext,
+            6001,
+            Intent(applicationContext, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_MUMMY)
+            .setSmallIcon(R.drawable.ic_krishna_tile)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(NOTIF_ID, notif)
+    }
+
+    companion object {
+        private const val WORK_NAME = "krishna_mummy_reminders"
+        private const val CHANNEL_MUMMY = "krishna_mummy_channel"
+        private const val NOTIF_ID = 1005
+
+        fun schedule(context: Context, intervalMinutes: Long) {
+            val safeInterval = intervalMinutes.coerceIn(30L, 360L)
+            runCatching {
+                val req = PeriodicWorkRequestBuilder<MummyReminderWorker>(safeInterval, TimeUnit.MINUTES)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    WORK_NAME,
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    req
+                )
+            }
+        }
+
+        fun cancel(context: Context) {
+            runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME) }
+        }
+    }
+}

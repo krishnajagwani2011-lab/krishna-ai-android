@@ -1,41 +1,37 @@
-# KRISHNA AI — Android Personal AI Assistant (v2.0.0)
+# KRISHNA AI ULTRA (`com.krishna.ai` • v3.0.0)
 
-A complete, working **Android AI Assistant** built with **Kotlin**, **Jetpack Compose**, **Google Gemini Interactions API**, **WorkManager 24/7 Watchdog**, **AccessibilityService**, **NotificationListenerService**, **Google Play Store & Chrome Launchers**, **Quick Settings Tile**, and **Hands-Free Voice Wake (`"Hey Krishna"`)**.
+Voice-first personal AI assistant for Android built in **Kotlin + Jetpack Compose (Material 3)** with a dark futuristic JARVIS-inspired HUD, **Smart Background App Cleaner**, **Mummy Mode**, modular **Gemini Direct / Cloud Backend Gateway** providers, persistent local **SQLite** memory, and optional **Smart Home (Home Assistant)** + **Companion Desktop Agent** integrations.
 
-## Key Features
-- **Name & Branding:** **KRISHNA AI** (`com.krishna.ai`) with custom multi-density PNG & adaptive cyan-gold-emerald Chakra **K** icons.
-- **24/7 Background Assistant (Android-safe):**
-  - `KrishnaGuardianService` (`FOREGROUND_SERVICE_TYPE_SPECIAL_USE`, explicit API 34+ startForeground type)
-  - `onTaskRemoved()` restart guard + `BootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `QUICKBOOT_POWERON`)
-  - `GuardianWatchdogWorker` (15-min WorkManager periodic recovery respecting Android battery restrictions)
-  - Proactive overheating, low battery, and low storage Hinglish voice & notification alerts
-- **All Apps, Sideloaded Apps, Play Store & Chrome:**
-  - `QUERY_ALL_PACKAGES` + explicit `<queries>` for `LAUNCHER`, `market://`, `http://`, `https://`, `com.android.chrome`, and `com.android.vending`
-  - **Apps & Web Tab:** Direct Chrome URL launcher, Google search, Play Store app search/open, and searchable list of **all installed & sideloaded apps**
-  - Fast local offline commands (*"Play Store kholo"*, *"Chrome kholo"*, *"youtube.com kholo"*, *"Phone check karo"*, *"Camera video record"*, *"open <app>"*) work even **without** an API key or internet
-- **Google AI / Gemini Integration:**
-  - `POST https://generativelanguage.googleapis.com/v1beta/interactions` (`x-goog-api-key` header)
-  - Models: `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`
-  - AES-256 `EncryptedSharedPreferences` key storage + live **Test** button with progress bar
-- **Voice Assistant & Smart Commands:**
-  - Optional hands-free `"Hey Krishna"` / `"सुनो कृष्णा"` / custom wake-word service (`FOREGROUND_SERVICE_TYPE_MICROPHONE`, echo guard, backoff)
-  - One-breath commands (*"Hey Krishna Play Store par Telegram search karo"*) + sleep command (*"Hey Krishna band ho jao"*)
-  - Zero-battery launch via `"Hey Google, open KRISHNA AI"` (`krishnaai://voice`), Quick Settings Tile, and notification `Speak` button
-- **Beautiful Animated UI & Customization:**
-  - Rotating & breathing **Chakra Energy Orb**, live **listening waveform bars**, smooth **`Crossfade`** tab transitions, inline error banners, and **4 live accent themes** (`Cyan Arc`, `Royal Gold`, `Emerald Live`, `Violet Nova`)
-  - Custom Assistant Name, Custom Wake Word, and Voice Speed Slider (`0.8x`–`1.4x`)
-- **Safety Policy:** All 3 modes (`Smart Confirm`, `Auto-Execute`, `Safe Step-by-Step`) + hard-locked UPI/GPay/PhonePe/Paytm/banking/Play Billing auto-tap/passwords/OTP redaction & URL sanitization (`https`/`http` only).
+> **Honest Scope:** Built and unit/lint verified on Linux CI/devbox without a physical Android phone or emulator attached. On-device installation, Accessibility UI flows, TTS Indian female voice availability, and OEM battery policies vary by device/ROM.
 
-## Setup on Android Phone
-1. Download and install the APK from **GitHub Releases** (or Actions artifact). Allow *Install unknown apps* once.
-2. Open **Settings** → enter your Gemini API key → **Save Key** → **Test** (`Connected!`).
-3. Open **Setup** tab → enable items 1–5 (and optional item 6 for `"Hey Krishna"` hands-free wake).
-4. On Xiaomi/Redmi/Oppo/Realme/Vivo/Samsung, enable **Autostart / Never Sleeping Apps** so Android doesn't kill the 24/7 Guardian service.
+## Key Features (v3.0.0)
+- **5-Tab Futuristic UI (`Core`, `Chat`, `Apps`, `Memory`, `More`)**:
+  - **Core:** Large rotating glowing Chakra AI Core reacting to `IDLE / LISTENING / THINKING / SPEAKING / ACTING / WAITING_APPROVAL / BLOCKED / ERROR`, audio waveform bars, **Stop Speaking** + **Mute**, 5 main buttons (**Talk to Krishna**, **Type a message**, **Open Apps**, **Smart Automation**, **AI Settings**), live health metrics + **Clean RAM** & **Close Active** buttons.
+  - **Chat:** Multi-turn history, clickable web source chips, **7 AI Modes** (`Assistant`, `Voice`, `Study`, `Coding`, `Web Search`, `Automation`, `Productivity`) + Auto-detect, **Vision** (user-selected image/screenshot picker), **Summarize**, **Clear**.
+  - **Apps:** Play Store (`market://`), Chrome/websites (`https://`), YouTube Search, Google Maps Search, Calculator, Settings, Dial Screen (`ACTION_DIAL`, never silent call), Email Draft, searchable installed/sideloaded apps with **real app icons**, **Favorites**, App Info manual Force Stop button, and **Custom Voice Aliases**.
+  - **Memory:** On-device `KrishnaLocalDb` (SQLite — zero KSP/Room download fragility) with secret-guarded Memories (blocks passwords/API keys/OTPs/cards), Notes, `WorkManager` Reminders (with Doze timing note), Command History, JSON Export, and Clear All Data.
+  - **More:** Permissions/Setup (`ON_RESUME` live status), **Mummy Mode**, **Smart Home** (Home Assistant REST), **Desktop Agent / Coding**, **Settings** (BYOK vs Backend Gateway, 3 Safety Modes, 4 Accent Themes, Custom Name/Wake Word, Speech Speed, Auto-Clean RAM), and **About/Security/Logs**.
+- **Mummy Mode (Strict Caring Indian Mom):**
+  - 3 levels: `Caring Mummy`, `Strict Mummy`, `Extra Strict Mummy`.
+  - Varied, loving, humorous, **non-shaming** Hindi/Hinglish reminders for study, water, sleep, breaks, and unfinished tasks.
+  - Configurable interval, sleep hour, quiet hours, pause toggle, `WorkManager` notifications (`MummyReminderWorker`), and Indian female `hi-IN` TTS preference when installed on the device.
+  - **Honest disclosure:** Does NOT secretly spy on other apps.
+- **Smart Background App Cleaner & Active App Exit:**
+  - Safe non-root `killBackgroundProcesses` skipping system, dialer, alarms, launcher, banking/UPI, and KRISHNA AI itself.
+  - Optional Accessibility Home exit + manual App Info Force Stop shortcut + optional auto-clean on heat/low RAM.
+- **Security Hard-Blocks:**
+  - Hard-blocks UPI/GPay/PhonePe/Paytm/banking/password-manager/Play Billing auto-taps, OTP fields, and secret storage in memory.
+  - `network_security_config.xml` enforces HTTPS globally (loopback cleartext only for `adb reverse` desktop agent).
+- **Cloud Backend Gateway (`backend/`):** Zero-dep Node 22 Cloud Run server keeping Gemini keys off the APK (`node --test backend/test/server.test.js`).
+- **Companion Desktop Agent (`desktop-agent/`):** Optional `127.0.0.1` Python helper with required pairing token, root sandbox, and allowlisted checks (`python3 -m unittest discover -s desktop-agent -p "test_*.py"`).
 
-## Build Locally or via GitHub Actions
-GitHub Actions (`.github/workflows/android-build.yml`) runs unit tests and builds APK artifacts automatically on every push to `main`.
-
+## Build & Verify
 ```bash
-gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
+# Backend & desktop agent tests
+node --test backend/test/server.test.js
+python3 -m unittest discover -s desktop-agent -p "test_*.py"
+
+# Android unit tests, lint, APKs & AAB
+gradle clean testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon
 ```
-*(Signing keystores `*.jks` and `keystore.properties` are excluded from git via `.gitignore`.)*
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Android 16 install troubleshooting, signing secrets, and Play Store checklist.

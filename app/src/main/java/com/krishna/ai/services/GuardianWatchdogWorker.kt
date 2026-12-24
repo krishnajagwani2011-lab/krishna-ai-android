@@ -41,5 +41,11 @@ class GuardianWatchdogWorker(
                 )
             }
         }
+
+        fun cancel(context: Context) {
+            runCatching {
+                WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            }
+        }
     }
 }

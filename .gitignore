@@ -1,9 +1,17 @@
 .gradle/
+.kotlin/
 build/
 app/build/
 local.properties
 keystore.properties
 *.jks
 *.keystore
+*.idsig
+.env
+*.env
+!.env.example
+__pycache__/
+*.pyc
+node_modules/
 .idea/
 *.iml
