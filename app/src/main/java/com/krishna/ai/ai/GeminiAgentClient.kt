@@ -259,6 +259,9 @@ class GeminiAgentClient(
             - CREATE_REMINDER (target_text = title, text_input = minutes from now as integer)
             - SAVE_MEMORY (target_text = key, text_input = non-secret value)
             - CLEAN_BACKGROUND_APPS, CLOSE_ACTIVE_APP
+            - PC_OPEN_APP (target_app = android_studio|vscode|chrome|explorer|notepad|terminal|calculator)
+            - PC_OPEN_URL (target_text = https:// URL on paired PC)
+            - PC_RUN_CHECK (target_text = git_status|git_diff_stat|gradle_test_debug|gradle_assemble_debug|npm_test|python_unittest)
             - CLICK_TEXT (target_text = label), TYPE_TEXT (target_text = hint, text_input = text), SCROLL, GLOBAL_BACK, GLOBAL_HOME
             - OPEN_CAMERA_VIDEO, OPEN_SHARE_VIDEO, SEND_SMS_INTENT
             - HEALTH_CHECK, READ_NOTIFICATIONS, WAIT, COMPLETE, REQUEST_USER_HELP, SECURITY_BLOCK

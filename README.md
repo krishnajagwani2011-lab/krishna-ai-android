@@ -1,10 +1,15 @@
-# KRISHNA AI ULTRA (`com.krishna.ai` • v3.1.0)
+# KRISHNA AI ULTRA (`com.krishna.ai` • v3.2.0)
 
-Voice-first personal AI assistant for Android built in **Kotlin + Jetpack Compose (Material 3)** with a dark futuristic JARVIS-inspired HUD, **unified Family Moods (`JARVIS`, `Mummy`, `Papa`, `Sister`, `Brother`)**, **Smart Background App Cleaner**, modular **Gemini Direct / Cloud Backend Gateway** providers, persistent local **SQLite** memory, and optional **Smart Home (Home Assistant)** + **Companion Desktop Agent** integrations.
+Voice-first **Android + Windows PC** personal AI assistant built in **Kotlin + Jetpack Compose (Material 3)** + **Python Companion Windows Agent** + **Node.js 22 Cloud Gateway**, featuring **unified Family Moods (`JARVIS`, `Mummy`, `Papa`, `Sister`, `Brother`)**, **Smart Background App Cleaner**, **live Connected PC Dashboard**, async task progress & remote cancellation, persistent local **SQLite** memory, and optional **Smart Home (Home Assistant)**.
 
-> **Honest Scope:** Built and unit/lint verified on Linux CI/devbox without a physical Android phone or emulator attached. On-device installation, Accessibility UI flows, TTS Indian male/female voice availability, and OEM battery policies vary by device/ROM.
+> **Honest Scope:** Built and unit/lint verified on Linux devbox + GitHub Actions CI (`ubuntu-latest` for Android, `windows-latest` for `KRISHNA-Desktop-Agent.exe`) with no physical Android phone or Windows PC attached here. Real on-device pairing, Accessibility UI flows, TTS Indian male/female voice packs, and OEM battery policies vary by device/ROM.
 
-## Key Features (v3.1.0)
+## Key Features (v3.2.0)
+- **Phone ↔ Windows PC Bridge (`desktop-agent/` + [`DesktopAgentClient.kt`](app/src/main/java/com/krishna/ai/desktop/DesktopAgentClient.kt)):**
+  - Secure pairing via **Pairing JSON** (`url`, `token`, `deviceName`) printed by `agent.py` / `KRISHNA-Desktop-Agent.exe` (bound strictly to `127.0.0.1` over `adb reverse tcp:8787 tcp:8787` or authenticated HTTPS tunnel).
+  - **Voice commands:** *"Mere PC par Android Studio kholo"*, *"PC par VS Code open karo"*, *"PC par Chrome kholo"*, *"PC par git status check karo"*, *"PC status"*.
+  - **Connected PC Dashboard (`More → Desktop`):** Live **PC badge** on **Core**, quick allowlisted PC apps (`android_studio`, `vscode`, `chrome`, `explorer`, `terminal`, `notepad`, `calculator`), async project checks (`git_status`, `git_diff_stat`, `gradle_test_debug`, `gradle_assemble_debug`, `npm_test`, `python_unittest`) with live progress & **Cancel**, **Disconnect**, and read-only sandboxed project file preview (blocks `.jks`/`.env`/keys).
+  - Standalone Windows executable built automatically via `.github/workflows/windows-agent.yml` (`windows-latest` PyInstaller) and locally via `desktop-agent/build_windows.bat`.
 - **Unified Family Moods (`JARVIS` • `Mummy` • `Papa` • `Sister` • `Brother`) — Right Inside Core, Chat & Voice:**
   - Switch moods directly from the **Core** orb screen, **Chat** screen, **Settings**, or voice commands (`"Mummy mode on"`, `"Papa ban jao"`, `"Didi/Sister mode"`, `"Bhai/Brother mode"`, `"Jarvis mode"`).
   - Live orb color tint, mood-specific offline replies/greetings, 3 shared intensity levels (`Caring`, `Strict`, `Extra Strict`), female/male `hi-IN` TTS voice preference when installed, configurable WorkManager check-ins, quiet hours, and strict non-shaming / non-spying rules.

@@ -8,6 +8,7 @@ import com.krishna.ai.core.AiProviderType
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.desktop.DesktopAgentClient
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
 import com.krishna.ai.services.GuardianWatchdogWorker
@@ -30,6 +31,8 @@ class KrishnaApp : Application() {
         private set
     lateinit var homeAssistant: HomeAssistantClient
         private set
+    lateinit var desktopClient: DesktopAgentClient
+        private set
     lateinit var voiceEngine: VoiceEngine
         private set
     lateinit var orchestrator: KrishnaAgentOrchestrator
@@ -44,6 +47,7 @@ class KrishnaApp : Application() {
         healthMonitor = DeviceHealthMonitor(this)
         appCleaner = BackgroundAppCleaner(this)
         homeAssistant = HomeAssistantClient()
+        desktopClient = DesktopAgentClient()
         geminiClient = GeminiAgentClient(
             apiKeyProvider = { settings.geminiApiKey },
             modelProvider = { settings.geminiModel }
@@ -64,6 +68,7 @@ class KrishnaApp : Application() {
             localDb = localDb,
             healthMonitor = healthMonitor,
             appCleaner = appCleaner,
+            desktopClient = desktopClient,
             providerSelector = {
                 if (settings.aiProviderType == AiProviderType.BACKEND_GATEWAY) backendProvider else geminiClient
             },
@@ -74,6 +79,10 @@ class KrishnaApp : Application() {
         KrishnaRuntimeState.setActiveMode(settings.activeAiMode)
         KrishnaRuntimeState.setActiveFamilyMood(settings.activeFamilyMood)
         KrishnaRuntimeState.setFavoritePackages(settings.favoritePackages)
+        KrishnaRuntimeState.setPcConnectionStatus(
+            if (settings.desktopAgentUrl.isNotBlank() && settings.desktopAgentToken.isNotBlank()) "PC: Paired"
+            else "PC: Not Paired"
+        )
         KrishnaRuntimeState.setBackendStatus(
             when {
                 settings.aiProviderType == AiProviderType.BACKEND_GATEWAY && settings.backendUrl.isNotBlank() -> "Backend Configured"

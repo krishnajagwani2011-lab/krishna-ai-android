@@ -194,6 +194,10 @@ fun KrishnaHudApp(
                         moreInitialSection = 3
                         selectedTab = 4
                     },
+                    onOpenDesktop = {
+                        moreInitialSection = 2
+                        selectedTab = 4
+                    },
                     onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio
                 )
@@ -240,6 +244,7 @@ private fun CoreHomeTab(
     onOpenApps: () -> Unit,
     onOpenAutomation: () -> Unit,
     onOpenAiSettings: () -> Unit,
+    onOpenDesktop: () -> Unit,
     onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit
 ) {
@@ -250,6 +255,8 @@ private fun CoreHomeTab(
     val mode by KrishnaRuntimeState.activeMode.collectAsState()
     val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
     val backendStatus by KrishnaRuntimeState.backendStatus.collectAsState()
+    val pcConnStatus by KrishnaRuntimeState.pcConnectionStatus.collectAsState()
+    val pcActiveTasks by KrishnaRuntimeState.pcActiveTasksCount.collectAsState()
     val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
     val isMuted by KrishnaRuntimeState.isMuted.collectAsState()
     val basePrimary = MaterialTheme.colorScheme.primary
@@ -367,6 +374,15 @@ private fun CoreHomeTab(
             ) {
                 StatusBadge("Mode: ${mode.label}", primary)
                 StatusBadge(if (guardianRunning) "24/7 Guardian ON" else "Guardian OFF", if (guardianRunning) KrishnaEmerald else KrishnaMuted)
+                Box(modifier = Modifier.clickable { onOpenDesktop() }) {
+                    val pcLabel = if (pcActiveTasks > 0) "$pcConnStatus ($pcActiveTasks)" else pcConnStatus
+                    val pcCol = when {
+                        pcConnStatus.contains("Connected") -> KrishnaEmerald
+                        pcConnStatus.contains("Offline") -> KrishnaCoral
+                        else -> KrishnaAmber
+                    }
+                    StatusBadge(pcLabel, pcCol)
+                }
                 Box(modifier = Modifier.clickable { app.orchestrator.triggerFamilyCheckIn(activeMood) }) {
                     StatusBadge("${activeMood.label} Check-In 💬", primary)
                 }

@@ -18,11 +18,11 @@ import com.krishna.ai.core.PolicyDecision
 import com.krishna.ai.core.SecurityPolicy
 import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.desktop.DesktopAgentClient
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
 import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.mummy.FamilyMoodEngine
-import com.krishna.ai.mummy.MummyModeEngine
 import com.krishna.ai.mummy.MummyTopic
 import com.krishna.ai.services.KrishnaAccessibilityService
 import com.krishna.ai.services.ReminderWorker
@@ -45,6 +45,7 @@ class KrishnaAgentOrchestrator(
     private val localDb: KrishnaLocalDb,
     private val healthMonitor: DeviceHealthMonitor,
     private val appCleaner: BackgroundAppCleaner,
+    private val desktopClient: DesktopAgentClient,
     private val providerSelector: () -> AiProvider,
     private val voiceEngine: VoiceEngine
 ) {
@@ -272,6 +273,9 @@ class KrishnaAgentOrchestrator(
             finishTurn(command, source, "BLOCKED", msg, effectiveMode)
             return
         }
+
+        // Paired Windows PC command router (runs real authenticated Desktop Agent calls!)
+        if (imageBase64 == null && tryDesktopVoiceCommand(command, source, effectiveMode)) return
 
         // Offline local fast router (works cleanly with zero API key!)
         if (imageBase64 == null && tryLocalCommand(command, source, effectiveMode)) return
@@ -568,7 +572,101 @@ class KrishnaAgentOrchestrator(
         speakIfEnabled(reply)
     }
 
-    private fun executeStep(step: AgentStep, access: KrishnaAccessibilityService?): String = when (step.type) {
+    private suspend fun tryDesktopVoiceCommand(command: String, source: String, mode: AiMode): Boolean {
+        val lower = command.lowercase().trim()
+        val mentionsPc = listOf("pc ", "pc par", "pc pe", "mere pc", "computer", "laptop").any { lower.contains(it) }
+        if (!mentionsPc) return false
+
+        val pcUrl = settings.desktopAgentUrl
+        val pcToken = settings.desktopAgentToken
+        if (pcUrl.isBlank() || pcToken.isBlank()) {
+            KrishnaRuntimeState.setPcConnectionStatus("PC: Not Paired")
+            finishTurn(
+                command, source, "FAILED",
+                "Sir, aapka Windows PC abhi paired nahi hai. More → Desktop mein Pairing JSON paste karke connect kijiye.",
+                mode
+            )
+            return true
+        }
+
+        KrishnaRuntimeState.setStatus(AgentStatus.ACTING)
+        val appMap = listOf(
+            "android studio" to "android_studio",
+            "vs code" to "vscode", "vscode" to "vscode",
+            "chrome" to "chrome",
+            "explorer" to "explorer", "files" to "explorer",
+            "notepad" to "notepad",
+            "terminal" to "terminal", "cmd" to "terminal",
+            "calculator" to "calculator"
+        )
+        appMap.firstOrNull { (k, _) -> lower.contains(k) }?.let { (label, key) ->
+            val res = desktopClient.openApp(pcUrl, pcToken, key)
+            res.onSuccess {
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Connected")
+                finishTurn(command, source, "OK", FamilyMoodEngine.styleOfflineReply(settings.activeFamilyMood, "PC par $label open kar diya hai!"), mode)
+            }.onFailure { err ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Offline")
+                finishTurn(command, source, "FAILED", "PC par $label nahi khul paya: ${err.message}", mode)
+            }
+            return true
+        }
+
+        if (listOf("git status", "project check", "error check", "build", "test").any { lower.contains(it) }) {
+            val check = when {
+                lower.contains("assemble") || lower.contains("build") -> "gradle_assemble_debug"
+                lower.contains("test") -> "gradle_test_debug"
+                lower.contains("diff") -> "git_diff_stat"
+                else -> "git_status"
+            }
+            val res = desktopClient.startTask(pcUrl, pcToken, check)
+            res.onSuccess { task ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Connected")
+                finishTurn(
+                    command, source, "OK",
+                    "PC par task '${task.check}' start kar diya (ID: ${task.id}). Live progress More → Desktop mein dekhein ya Cancel karein.",
+                    mode
+                )
+            }.onFailure { err ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Offline")
+                finishTurn(command, source, "FAILED", "PC task start nahi hua: ${err.message}", mode)
+            }
+            return true
+        }
+
+        val urlMatch = Regex("(https?://\\S+|[a-zA-Z0-9-]+\\.(com|in|org|net|io|co|ai)(/\\S*)?)").find(command)
+        if (urlMatch != null) {
+            val targetUrl = SecurityPolicy.sanitizeWebUrl(urlMatch.value) ?: return false
+            val res = desktopClient.openUrl(pcUrl, pcToken, targetUrl)
+            res.onSuccess {
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Connected")
+                finishTurn(command, source, "OK", "PC browser mein $targetUrl open kar diya hai!", mode)
+            }.onFailure { err ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Offline")
+                finishTurn(command, source, "FAILED", "PC browser mein URL nahi khula: ${err.message}", mode)
+            }
+            return true
+        }
+
+        if (lower.contains("status") || lower.contains("check") || lower.contains("connected")) {
+            val res = desktopClient.fetchStatus(pcUrl, pcToken)
+            res.onSuccess { st ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Connected")
+                KrishnaRuntimeState.setPcActiveTasksCount(st.activeTasks)
+                finishTurn(
+                    command, source, "OK",
+                    "PC Connected: ${st.deviceName} (${st.os}), root=${st.approvedRootName}, active tasks=${st.activeTasks}.",
+                    mode
+                )
+            }.onFailure { err ->
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Offline")
+                finishTurn(command, source, "FAILED", "PC unreachable: ${err.message}", mode)
+            }
+            return true
+        }
+        return false
+    }
+
+    private suspend fun executeStep(step: AgentStep, access: KrishnaAccessibilityService?): String = when (step.type) {
         AgentActionType.OPEN_APP -> launchApp(step.targetApp)
         AgentActionType.OPEN_PLAY_STORE -> openPlayStore(step.targetText.ifBlank { step.targetApp })
         AgentActionType.OPEN_WEBSITE -> openWebsite(step.targetText.ifBlank { step.textInput })
@@ -590,6 +688,12 @@ class KrishnaAgentOrchestrator(
             val res = appCleaner.closeActiveAndClean(access)
             "CLOSED_ACTIVE=${res.closedActiveApp},CLEARED=${res.clearedAppsCount}"
         }
+        AgentActionType.PC_OPEN_APP -> desktopClient.openApp(settings.desktopAgentUrl, settings.desktopAgentToken, step.targetApp)
+            .fold(onSuccess = { "PC_OPENED:$it" }, onFailure = { "PC_FAILED:${it.message}" })
+        AgentActionType.PC_OPEN_URL -> desktopClient.openUrl(settings.desktopAgentUrl, settings.desktopAgentToken, step.targetText)
+            .fold(onSuccess = { "PC_URL_OPENED:$it" }, onFailure = { "PC_FAILED:${it.message}" })
+        AgentActionType.PC_RUN_CHECK -> desktopClient.startTask(settings.desktopAgentUrl, settings.desktopAgentToken, step.targetText)
+            .fold(onSuccess = { "PC_TASK_STARTED:${it.id}:${it.check}" }, onFailure = { "PC_FAILED:${it.message}" })
         AgentActionType.CLICK_TEXT -> if (access?.clickNodeByText(step.targetText) == true) "CLICKED" else "NOT_FOUND:${step.targetText}"
         AgentActionType.TYPE_TEXT -> if (access?.typeTextIntoField(step.textInput, step.targetText) == true) "TYPED" else "INPUT_NOT_FOUND"
         AgentActionType.SCROLL -> if (access?.scroll(step.direction) == true) "SCROLLED" else "SCROLL_FAILED"

@@ -97,7 +97,12 @@ object SecurityPolicy {
 
     fun isIrreversibleStep(step: AgentStep): Boolean {
         if (step.isIrreversible) return true
-        if (step.type in setOf(AgentActionType.SEND_SMS_INTENT, AgentActionType.OPEN_SHARE_VIDEO)) {
+        if (step.type in setOf(
+                AgentActionType.SEND_SMS_INTENT,
+                AgentActionType.OPEN_SHARE_VIDEO,
+                AgentActionType.PC_RUN_CHECK
+            )
+        ) {
             return true
         }
         if (step.type == AgentActionType.CLICK_TEXT) {

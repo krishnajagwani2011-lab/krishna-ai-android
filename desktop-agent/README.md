@@ -1,27 +1,29 @@
-# KRISHNA AI ULTRA — Companion Desktop Agent
+# KRISHNA AI ULTRA v3.2.0 — Windows / Cross-Platform Desktop Agent
 
-Optional paired desktop helper (Windows / Linux / macOS) that binds strictly to `127.0.0.1`, requires a pairing token, restricts filesystem access to one approved root folder, and allows only read-only allowlisted checks (`git_status`, `python_version`, `node_version`).
+Secure paired companion helper linking your **Android KRISHNA AI app** to your **Windows PC** (or Linux/macOS machine).
+- Binds strictly to `127.0.0.1` by default (zero unauthenticated exposure).
+- Requires a strong Bearer pairing token (`KRISHNA_PAIRING_TOKEN` or `--auto-token`).
+- Sandboxes file listing/read/write inside `KRISHNA_APPROVED_ROOT` (blocks path traversal and secret/binary files).
+- Allows only allowlisted apps (`android_studio`, `vscode`, `chrome`, `explorer`, `notepad`, `terminal`, `calculator`) and non-destructive project checks (`git_status`, `git_diff_stat`, `gradle_test_debug`, `gradle_assemble_debug`, `npm_test`, `python_unittest`, `python_version`, `node_version`).
+- Real async task runner with live progress polling and remote cancel.
 
-## Start on Your PC
-```bash
-# Linux / macOS
-export KRISHNA_PAIRING_TOKEN="replace-with-random-long-secret"
-export KRISHNA_APPROVED_ROOT="$HOME/my-project"
-python3 agent.py
-
-# Windows PowerShell
-$env:KRISHNA_PAIRING_TOKEN="replace-with-random-long-secret"
-$env:KRISHNA_APPROVED_ROOT="C:\Projects\my-app"
-python agent.py
+## Run on Windows
+1. Download `KRISHNA-Desktop-Agent.exe` from GitHub Actions (`Windows Desktop Agent` workflow artifact) **or** run from source:
+```powershell
+python agent.py --auto-token --root "C:\Projects\my-app"
 ```
-
-Forward from your USB-connected phone safely:
-```bash
+2. Forward USB connection safely from PC to Android phone:
+```powershell
 adb reverse tcp:8787 tcp:8787
 ```
-Then enter `http://127.0.0.1:8787` and your pairing token inside **KRISHNA AI → More → Desktop**.
+*(Or expose through an authenticated HTTPS tunnel such as Tailscale / Cloudflare Tunnel.)*
+3. Copy the printed **Pairing JSON** into **KRISHNA AI Android → More → Desktop → Paste Pairing JSON**.
+4. Open `http://127.0.0.1:8787/dashboard` on your PC for local status.
 
-## Tests
+## Build `.exe` Locally on Windows
+Double-click `build_windows.bat` (installs PyInstaller and outputs `dist\KRISHNA-Desktop-Agent.exe`).
+
+## Run Tests
 ```bash
 python3 -m unittest discover -s desktop-agent -p "test_*.py"
 ```

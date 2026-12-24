@@ -28,6 +28,12 @@ object KrishnaRuntimeState {
     private val _backendStatus = MutableStateFlow("Offline Ready")
     val backendStatus: StateFlow<String> = _backendStatus.asStateFlow()
 
+    private val _pcConnectionStatus = MutableStateFlow("PC: Not Paired")
+    val pcConnectionStatus: StateFlow<String> = _pcConnectionStatus.asStateFlow()
+
+    private val _pcActiveTasksCount = MutableStateFlow(0)
+    val pcActiveTasksCount: StateFlow<Int> = _pcActiveTasksCount.asStateFlow()
+
     private val _health = MutableStateFlow(DeviceHealthSnapshot())
     val health: StateFlow<DeviceHealthSnapshot> = _health.asStateFlow()
 
@@ -92,6 +98,8 @@ object KrishnaRuntimeState {
     fun setError(error: String?) { _lastError.value = error }
     fun setMuted(muted: Boolean) { _isMuted.value = muted }
     fun setBackendStatus(status: String) { _backendStatus.value = status }
+    fun setPcConnectionStatus(status: String) { _pcConnectionStatus.value = status }
+    fun setPcActiveTasksCount(count: Int) { _pcActiveTasksCount.value = count }
     fun updateHealth(snapshot: DeviceHealthSnapshot) { _health.value = snapshot }
     fun setActivePackage(pkg: String) { _activePackage.value = pkg }
     fun setGuardianRunning(running: Boolean) { _guardianRunning.value = running }

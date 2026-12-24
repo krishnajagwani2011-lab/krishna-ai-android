@@ -128,4 +128,12 @@ class SecurityPolicyTest {
             )
         }
     }
+
+    @Test
+    fun requiresApprovalForPcRunCheckInSmartConfirmAndSafeStep() {
+        val step = AgentStep(AgentActionType.PC_RUN_CHECK, targetText = "gradle_test_debug")
+        assertEquals(PolicyDecision.REQUIRE_APPROVAL, SecurityPolicy.evaluate(step, "", SafetyMode.SMART_CONFIRM, emptySet()))
+        assertEquals(PolicyDecision.REQUIRE_APPROVAL, SecurityPolicy.evaluate(step, "", SafetyMode.SAFE_STEP_BY_STEP, emptySet()))
+        assertEquals(PolicyDecision.ALLOW, SecurityPolicy.evaluate(AgentStep(AgentActionType.PC_OPEN_APP, targetApp = "android_studio"), "", SafetyMode.SMART_CONFIRM, emptySet()))
+    }
 }

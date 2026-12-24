@@ -79,6 +79,9 @@ import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.LogLevel
 import com.krishna.ai.core.SafetyMode
 import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.desktop.PcFileEntry
+import com.krishna.ai.desktop.PcStatus
+import com.krishna.ai.desktop.PcTaskInfo
 import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.mummy.MummyStrictnessLevel
 import com.krishna.ai.services.GuardianWatchdogWorker
@@ -93,11 +96,7 @@ import com.krishna.ai.ui.theme.KrishnaEmerald
 import com.krishna.ai.ui.theme.KrishnaMuted
 import com.krishna.ai.ui.theme.KrishnaSurface
 import com.krishna.ai.ui.theme.KrishnaText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -428,72 +427,249 @@ private fun SmartHomeSection(app: KrishnaApp) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DesktopAndCodingSection(app: KrishnaApp, onOpenCodingChat: () -> Unit) {
+    var pairingJson by remember { mutableStateOf("") }
     var url by remember { mutableStateOf(app.settings.desktopAgentUrl) }
     var token by remember { mutableStateOf(app.settings.desktopAgentToken) }
-    var pingStatus by remember { mutableStateOf<String?>(null) }
-    var pinging by remember { mutableStateOf(false) }
+    var pcStatusObj by remember { mutableStateOf<PcStatus?>(null) }
+    var tasks by remember { mutableStateOf<List<PcTaskInfo>>(emptyList()) }
+    var files by remember { mutableStateOf<List<PcFileEntry>>(emptyList()) }
+    var filePreview by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val pcConnState by KrishnaRuntimeState.pcConnectionStatus.collectAsState()
     val scope = rememberCoroutineScope()
+
+    fun refreshAll() {
+        app.settings.desktopAgentUrl = url
+        app.settings.desktopAgentToken = token
+        busy = true
+        scope.launch {
+            val stRes = app.desktopClient.fetchStatus(url, token)
+            stRes.onSuccess { st ->
+                pcStatusObj = st
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Connected")
+                KrishnaRuntimeState.setPcActiveTasksCount(st.activeTasks)
+                statusMsg = "Connected to ${st.deviceName} (${st.os}, v${st.version})"
+                app.desktopClient.listTasks(url, token).onSuccess { tasks = it }
+            }.onFailure { err ->
+                pcStatusObj = null
+                KrishnaRuntimeState.setPcConnectionStatus("PC: Offline")
+                statusMsg = "Error: ${err.message}"
+            }
+            busy = false
+        }
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard("Companion Desktop Agent (Optional)") {
+            SectionCard("Connected Windows PC ($pcConnState)") {
                 Text(
-                    "Pair with desktop-agent/agent.py on your Windows/Linux PC (127.0.0.1 over adb reverse or HTTPS tunnel). Uses a required pairing token and strict command allowlists.",
+                    "Start desktop-agent/agent.py (or KRISHNA-Desktop-Agent.exe) with --auto-token. USB: adb reverse tcp:8787 tcp:8787 (or HTTPS tunnel). Paste Pairing JSON below:",
                     color = KrishnaMuted,
                     fontSize = 11.sp
                 )
                 OutlinedTextField(
+                    value = pairingJson,
+                    onValueChange = { pairingJson = it },
+                    label = { Text("Paste Pairing JSON (from PC terminal)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        val parsed = app.desktopClient.parsePairingJson(pairingJson)
+                        if (parsed == null) {
+                            statusMsg = "Error: Invalid Pairing JSON (needs https:// or 127.0.0.1 URL + >=12 char token)."
+                        } else {
+                            url = parsed.url
+                            token = parsed.token
+                            pairingJson = ""
+                            refreshAll()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Parse & Save Pairing JSON", fontSize = 12.sp) }
+
+                OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Desktop Agent URL (e.g. http://127.0.0.1:8787)") },
+                    label = { Text("Desktop Agent URL (http://127.0.0.1:8787 or https://)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("Pairing Token") },
+                    label = { Text("Pairing Token (Encrypted)") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
-                    onClick = {
-                        app.settings.desktopAgentUrl = url
-                        app.settings.desktopAgentToken = token
-                        pinging = true
-                        pingStatus = null
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val clean = url.trim().trimEnd('/')
-                                    require(clean.startsWith("https://") || clean.startsWith("http://127.0.0.1") || clean.startsWith("http://localhost")) {
-                                        "Use https:// or adb-reversed http://127.0.0.1"
-                                    }
-                                    val conn = (URL("$clean/health").openConnection() as HttpURLConnection).apply {
-                                        connectTimeout = 5000; readTimeout = 5000
-                                        if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${token.trim()}")
-                                    }
-                                    try {
-                                        val code = conn.responseCode
-                                        if (code in 200..299) "Desktop Agent Connected (HTTP $code)" else "Agent returned HTTP $code"
-                                    } finally { conn.disconnect() }
-                                }.getOrElse { "Unreachable: ${it.message}" }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { refreshAll() }, modifier = Modifier.weight(1f)) {
+                        Text("Connect & Refresh", fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                app.desktopClient.disconnect(url, token)
+                                pcStatusObj = null
+                                tasks = emptyList()
+                                files = emptyList()
+                                KrishnaRuntimeState.setPcConnectionStatus("PC: Disconnected")
+                                KrishnaRuntimeState.setPcActiveTasksCount(0)
+                                statusMsg = "Disconnected from PC."
                             }
-                            pinging = false
-                            pingStatus = result
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Save & Ping Desktop Agent") }
-                if (pinging) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                pingStatus?.let {
-                    Text(it, color = if (it.startsWith("Desktop Agent Connected")) KrishnaEmerald else KrishnaAmber, fontSize = 12.sp)
+                        },
+                        border = BorderStroke(1.dp, KrishnaCoral)
+                    ) { Text("Disconnect", color = KrishnaCoral, fontSize = 12.sp) }
+                }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                statusMsg?.let {
+                    Text(it, color = if (it.startsWith("Error")) KrishnaCoral else KrishnaEmerald, fontSize = 12.sp)
+                }
+                pcStatusObj?.let { st ->
+                    Text("Approved Root: ${st.approvedRootName} • Active Tasks: ${st.activeTasks}", color = KrishnaMuted, fontSize = 11.sp)
                 }
             }
         }
+
+        item {
+            SectionCard("Quick Launch PC Apps (Allowlisted)") {
+                val quickApps = listOf(
+                    "Android Studio" to "android_studio",
+                    "VS Code" to "vscode",
+                    "Chrome" to "chrome",
+                    "Explorer" to "explorer",
+                    "Terminal" to "terminal",
+                    "Notepad" to "notepad",
+                    "Calculator" to "calculator"
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    quickApps.forEach { (label, key) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                scope.launch {
+                                    val r = app.desktopClient.openApp(url, token, key)
+                                    statusMsg = r.fold(
+                                        onSuccess = { "Opened $label on PC." },
+                                        onFailure = { "Error: ${it.message}" }
+                                    )
+                                }
+                            },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard("Run PC Project Check & Live Tasks") {
+                val checks = listOf(
+                    "git_status", "git_diff_stat", "python_version", "node_version",
+                    "gradle_test_debug", "gradle_assemble_debug", "npm_test", "python_unittest"
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    checks.forEach { chk ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                scope.launch {
+                                    val r = app.desktopClient.startTask(url, token, chk)
+                                    r.onSuccess { task ->
+                                        statusMsg = "Started task ${task.check} (${task.id})."
+                                        app.desktopClient.listTasks(url, token).onSuccess { tasks = it }
+                                    }.onFailure { err ->
+                                        statusMsg = "Error: ${err.message}"
+                                    }
+                                }
+                            },
+                            label = { Text(chk, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            app.desktopClient.listTasks(url, token).onSuccess {
+                                tasks = it
+                                KrishnaRuntimeState.setPcActiveTasksCount(it.count { t -> t.status == "running" || t.status == "queued" })
+                            }.onFailure { statusMsg = "Error: ${it.message}" }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Refresh Live Tasks (${tasks.size})", fontSize = 12.sp)
+                }
+                tasks.take(6).forEach { t ->
+                    Card(colors = CardDefaults.cardColors(containerColor = KrishnaSurface), border = BorderStroke(1.dp, KrishnaBorder)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${t.check} • ${t.status.uppercase()}", color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                if (t.status == "running" || t.status == "queued") {
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            app.desktopClient.cancelTask(url, token, t.id)
+                                            app.desktopClient.listTasks(url, token).onSuccess { tasks = it }
+                                        }
+                                    }) { Text("Cancel", color = KrishnaCoral, fontSize = 10.sp) }
+                                }
+                            }
+                            LinearProgressIndicator(progress = { (t.progress.coerceIn(0, 100)) / 100f }, modifier = Modifier.fillMaxWidth())
+                            if (t.output.isNotBlank()) {
+                                Text(t.output.takeLast(320), color = KrishnaMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard("Approved PC Project Files (Read-Only Preview)") {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            app.desktopClient.listFiles(url, token, "").onSuccess {
+                                files = it
+                                filePreview = null
+                                statusMsg = "Listed ${it.size} item(s) in approved PC root."
+                            }.onFailure { statusMsg = "Error: ${it.message}" }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("List Approved Root Files", fontSize = 12.sp) }
+                if (files.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        files.filter { !it.isDir }.take(14).forEach { f ->
+                            FilterChip(
+                                selected = filePreview?.first == f.relPath,
+                                onClick = {
+                                    scope.launch {
+                                        app.desktopClient.readFile(url, token, f.relPath).onSuccess { txt ->
+                                            filePreview = f.relPath to txt.take(1500)
+                                        }.onFailure { statusMsg = "Error: ${it.message}" }
+                                    }
+                                },
+                                label = { Text(f.name, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+                filePreview?.let { (path, content) ->
+                    Text(path, color = KrishnaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(content, color = KrishnaText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+
         item {
             SectionCard("AI Coding Assistant") {
                 Text("Switch Chat into Coding Mode for debugging, stack traces, code generation, and project planning.", color = KrishnaMuted, fontSize = 12.sp)
