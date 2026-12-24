@@ -79,6 +79,7 @@ import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.LogLevel
 import com.krishna.ai.core.SafetyMode
 import com.krishna.ai.data.SecureSettingsStore
+import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.mummy.MummyStrictnessLevel
 import com.krishna.ai.services.GuardianWatchdogWorker
 import com.krishna.ai.services.KrishnaGuardianService
@@ -109,11 +110,13 @@ fun MoreTab(
     onRequestRuntimePermissions: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
+    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onOpenAiStudio: () -> Unit,
     onPickContactToDial: () -> Unit,
     onOpenCodingChat: () -> Unit
 ) {
-    var section by remember(initialSection) { mutableIntStateOf(initialSection) }
-    val sections = listOf("Setup", "Mummy", "Smart Home", "Desktop", "Settings", "About")
+    var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0, 4)) }
+    val sections = listOf("Setup", "Smart Home", "Desktop", "Settings", "About")
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Control Center", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -133,11 +136,10 @@ fun MoreTab(
         Spacer(Modifier.height(10.dp))
         when (section) {
             0 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onPickContactToDial)
-            1 -> MummySection(app, onToggleMummyMode)
-            2 -> SmartHomeSection(app)
-            3 -> DesktopAndCodingSection(app, onOpenCodingChat)
-            4 -> SettingsSection(app, onToggleWakeWord)
-            5 -> AboutAndLogsSection(app)
+            1 -> SmartHomeSection(app)
+            2 -> DesktopAndCodingSection(app, onOpenCodingChat)
+            3 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onSelectFamilyMood, onOpenAiStudio)
+            4 -> AboutAndLogsSection(app)
         }
     }
 }
@@ -236,115 +238,104 @@ private fun SetupSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MummySection(app: KrishnaApp, onToggleMummyMode: (Boolean) -> Unit) {
+private fun FamilyMoodSettingsCard(
+    app: KrishnaApp,
+    onToggleMummyMode: (Boolean) -> Unit,
+    onSelectFamilyMood: (FamilyMood) -> Unit
+) {
     val context = LocalContext.current
+    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
     var enabled by remember { mutableStateOf(app.settings.mummyModeEnabled) }
     var level by remember { mutableStateOf(app.settings.mummyStrictnessLevel) }
     var intervalMins by remember { mutableStateOf(app.settings.mummyReminderMinutes) }
     var sleepOn by remember { mutableStateOf(app.settings.mummySleepReminders) }
     var sleepHour by remember { mutableIntStateOf(app.settings.mummySleepHour) }
-    var quietStart by remember { mutableIntStateOf(app.settings.mummyQuietStartHour) }
     var quietEnd by remember { mutableIntStateOf(app.settings.mummyQuietEndHour) }
     var waterOn by remember { mutableStateOf(app.settings.mummyWaterReminders) }
     var studyOn by remember { mutableStateOf(app.settings.mummyStudyPriority) }
-    val primary = MaterialTheme.colorScheme.primary
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        item {
-            SectionCard("Mummy Mode (Strict Caring Indian Mom)") {
-                ToggleRow(
-                    title = "Mummy Mode Active",
-                    subtitle = if (enabled) "Loving, strict Hindi/Hinglish reminders ON" else "Paused anytime",
-                    checked = enabled,
-                    onCheckedChange = {
-                        enabled = it
-                        onToggleMummyMode(it)
-                    }
-                )
-                Button(
-                    onClick = { app.orchestrator.triggerMummyCheckIn() },
-                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = Color(0xFF03141C)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Mummy Check-In Abhi Lo 💬", fontWeight = FontWeight.Bold)
-                }
-                Text("Strictness Level", color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MummyStrictnessLevel.entries.forEach { lvl ->
-                        FilterChip(
-                            selected = level == lvl,
-                            onClick = {
-                                level = lvl
-                                app.settings.mummyStrictnessLevel = lvl
-                            },
-                            label = { Text("${lvl.level}. ${lvl.label}", fontSize = 11.sp) }
-                        )
-                    }
-                }
-                Text(level.desc, color = KrishnaMuted, fontSize = 11.sp)
-            }
-        }
-        item {
-            SectionCard("Schedule, Water, Sleep & Quiet Hours") {
-                Text("Reminder Frequency (WorkManager)", color = KrishnaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(60L, 90L, 120L, 180L).forEach { mins ->
-                        FilterChip(
-                            selected = intervalMins == mins,
-                            onClick = {
-                                intervalMins = mins
-                                app.settings.mummyReminderMinutes = mins
-                                if (enabled) MummyReminderWorker.schedule(context, mins)
-                            },
-                            label = { Text("${mins}m", fontSize = 12.sp) }
-                        )
-                    }
-                }
-                ToggleRow("Study Priority Mode", "Tracks planned reminders & encourages breaks", studyOn) {
-                    studyOn = it; app.settings.mummyStudyPriority = it
-                }
-                ToggleRow("Water Reminders", "Hydration breaks every few hours", waterOn) {
-                    waterOn = it; app.settings.mummyWaterReminders = it
-                }
-                ToggleRow("Sleep Reminders", "Bedtime warning around ${sleepHour}:00", sleepOn) {
-                    sleepOn = it; app.settings.mummySleepReminders = it
-                }
-                Text("Sleep Hour (24h): ${sleepHour}:00 • Quiet Hours: ${quietStart}:00 → ${quietEnd}:00", color = KrishnaMuted, fontSize = 11.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(21, 22, 23).forEach { h ->
-                        FilterChip(
-                            selected = sleepHour == h,
-                            onClick = {
-                                sleepHour = h
-                                quietStart = h
-                                app.settings.mummySleepHour = h
-                                app.settings.mummyQuietStartHour = h
-                            },
-                            label = { Text("Sleep $h:00", fontSize = 11.sp) }
-                        )
-                    }
-                    listOf(6, 7, 8).forEach { h ->
-                        FilterChip(
-                            selected = quietEnd == h,
-                            onClick = {
-                                quietEnd = h
-                                app.settings.mummyQuietEndHour = h
-                            },
-                            label = { Text("Wake $h:00", fontSize = 11.sp) }
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard("Honest Disclosure & Safety") {
-                Text(
-                    "Mummy Mode never insults, threatens, or shames you. It uses ONLY your planned reminders/tasks and Android WorkManager notifications — it does NOT secretly spy on other apps or claim continuous background monitoring.",
-                    color = KrishnaMuted,
-                    fontSize = 11.sp
+    SectionCard("Family Mood & Proactive Check-Ins") {
+        Text("Same KRISHNA AI brain — switch persona anytime right from Core/Chat or voice (e.g. \"Papa mode on\", \"Sister ban jao\").", color = KrishnaMuted, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FamilyMood.entries.forEach { mood ->
+                FilterChip(
+                    selected = activeMood == mood,
+                    onClick = { onSelectFamilyMood(mood) },
+                    label = { Text(mood.label, fontSize = 11.sp) }
                 )
             }
         }
+        Text(activeMood.shortDesc, color = KrishnaMuted, fontSize = 11.sp)
+        Button(
+            onClick = { app.orchestrator.triggerFamilyCheckIn(activeMood) },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(activeMood.accentHex), contentColor = Color(0xFF03141C)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("${activeMood.label} Check-In Abhi Lo 💬", fontWeight = FontWeight.Bold)
+        }
+        Text("Intensity / Strictness Level", color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MummyStrictnessLevel.entries.forEach { lvl ->
+                FilterChip(
+                    selected = level == lvl,
+                    onClick = { level = lvl; app.settings.mummyStrictnessLevel = lvl },
+                    label = { Text("${lvl.level}. ${lvl.label.removeSuffix(" Mummy")}", fontSize = 11.sp) }
+                )
+            }
+        }
+        ToggleRow(
+            title = "Proactive WorkManager Check-Ins",
+            subtitle = if (enabled) "Every ${intervalMins}m in ${activeMood.label} mood (quiet hours respected)" else "Paused anytime",
+            checked = enabled,
+            onCheckedChange = { enabled = it; onToggleMummyMode(it) }
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(60L, 90L, 120L, 180L).forEach { mins ->
+                FilterChip(
+                    selected = intervalMins == mins,
+                    onClick = {
+                        intervalMins = mins
+                        app.settings.mummyReminderMinutes = mins
+                        if (enabled) MummyReminderWorker.schedule(context, mins)
+                    },
+                    label = { Text("${mins}m", fontSize = 11.sp) }
+                )
+            }
+        }
+        ToggleRow("Study Priority", "Tracks planned reminders & encourages breaks", studyOn) {
+            studyOn = it; app.settings.mummyStudyPriority = it
+        }
+        ToggleRow("Water Reminders", "Hydration breaks", waterOn) {
+            waterOn = it; app.settings.mummyWaterReminders = it
+        }
+        ToggleRow("Sleep Reminders", "Bedtime warning around ${sleepHour}:00 (Wake ${quietEnd}:00)", sleepOn) {
+            sleepOn = it; app.settings.mummySleepReminders = it
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(21, 22, 23).forEach { h ->
+                FilterChip(
+                    selected = sleepHour == h,
+                    onClick = {
+                        sleepHour = h
+                        app.settings.mummySleepHour = h
+                        app.settings.mummyQuietStartHour = h
+                    },
+                    label = { Text("Sleep $h:00", fontSize = 10.sp) }
+                )
+            }
+            listOf(6, 7, 8).forEach { h ->
+                FilterChip(
+                    selected = quietEnd == h,
+                    onClick = { quietEnd = h; app.settings.mummyQuietEndHour = h },
+                    label = { Text("Wake $h:00", fontSize = 10.sp) }
+                )
+            }
+        }
+        Text(
+            "Respectful & honest: never insults/shames and does NOT secretly spy on other apps.",
+            color = KrishnaMuted,
+            fontSize = 10.sp
+        )
     }
 }
 
@@ -516,7 +507,13 @@ private fun DesktopAndCodingSection(app: KrishnaApp, onOpenCodingChat: () -> Uni
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsSection(app: KrishnaApp, onToggleWakeWord: (Boolean) -> Unit) {
+private fun SettingsSection(
+    app: KrishnaApp,
+    onToggleWakeWord: (Boolean) -> Unit,
+    onToggleMummyMode: (Boolean) -> Unit,
+    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onOpenAiStudio: () -> Unit
+) {
     var provider by remember { mutableStateOf(app.settings.aiProviderType) }
     var apiKey by remember { mutableStateOf(app.settings.geminiApiKey) }
     var showKey by remember { mutableStateOf(false) }
@@ -560,17 +557,22 @@ private fun SettingsSection(app: KrishnaApp, onToggleWakeWord: (Boolean) -> Unit
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
-                        label = { Text("Gemini API Key (Encrypted)") },
+                        label = { Text("Gemini API Key (Encrypted locally)") },
                         visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        text = if (showKey) "Hide key" else "Show key",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 11.sp,
-                        modifier = Modifier.clickable { showKey = !showKey }
-                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (showKey) "Hide key" else "Show key",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable { showKey = !showKey }
+                        )
+                        OutlinedButton(onClick = onOpenAiStudio, border = BorderStroke(1.dp, KrishnaBorder)) {
+                            Text("Get Key (aistudio.google.com)", fontSize = 10.sp)
+                        }
+                    }
                 } else {
                     OutlinedTextField(
                         value = backendUrl,
@@ -649,6 +651,9 @@ private fun SettingsSection(app: KrishnaApp, onToggleWakeWord: (Boolean) -> Unit
                     Text(msg, color = if (ok) KrishnaEmerald else KrishnaCoral, fontSize = 12.sp)
                 }
             }
+        }
+        item {
+            FamilyMoodSettingsCard(app, onToggleMummyMode, onSelectFamilyMood)
         }
         item {
             SectionCard("Safety Mode & Customization") {

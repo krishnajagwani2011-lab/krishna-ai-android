@@ -13,6 +13,9 @@ object KrishnaRuntimeState {
     private val _activeMode = MutableStateFlow(AiMode.ASSISTANT)
     val activeMode: StateFlow<AiMode> = _activeMode.asStateFlow()
 
+    private val _activeFamilyMood = MutableStateFlow(com.krishna.ai.mummy.FamilyMood.JARVIS)
+    val activeFamilyMood: StateFlow<com.krishna.ai.mummy.FamilyMood> = _activeFamilyMood.asStateFlow()
+
     private val _lastReply = MutableStateFlow("How can I help you?")
     val lastReply: StateFlow<String> = _lastReply.asStateFlow()
 
@@ -84,6 +87,7 @@ object KrishnaRuntimeState {
 
     fun setStatus(status: AgentStatus) { _agentStatus.value = status }
     fun setActiveMode(mode: AiMode) { _activeMode.value = mode }
+    fun setActiveFamilyMood(mood: com.krishna.ai.mummy.FamilyMood) { _activeFamilyMood.value = mood }
     fun setReply(reply: String) { _lastReply.value = reply }
     fun setError(error: String?) { _lastError.value = error }
     fun setMuted(muted: Boolean) { _isMuted.value = muted }

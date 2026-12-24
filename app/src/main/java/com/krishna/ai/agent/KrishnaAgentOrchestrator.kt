@@ -20,6 +20,8 @@ import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
+import com.krishna.ai.mummy.FamilyMood
+import com.krishna.ai.mummy.FamilyMoodEngine
 import com.krishna.ai.mummy.MummyModeEngine
 import com.krishna.ai.mummy.MummyTopic
 import com.krishna.ai.services.KrishnaAccessibilityService
@@ -72,13 +74,24 @@ class KrishnaAgentOrchestrator(
         KrishnaRuntimeState.setReply("Ji Sir, sab kuch rok diya hai.")
     }
 
+    fun setFamilyMood(mood: FamilyMood, speakGreeting: Boolean = true) {
+        settings.activeFamilyMood = mood
+        KrishnaRuntimeState.setActiveFamilyMood(mood)
+        voiceEngine.preferredVoiceGender = mood.voicePref
+        KrishnaRuntimeState.addLog("MOOD", "Switched persona to ${mood.label}", LogLevel.OK)
+        if (speakGreeting) {
+            speakIfEnabled(mood.greeting)
+        } else {
+            KrishnaRuntimeState.setReply(mood.greeting)
+        }
+    }
+
+    fun openAiStudioKeyPage(): String = openWebsite("https://aistudio.google.com/apikey")
+
     fun cleanBackgroundAppsNow(): String {
         val res = appCleaner.cleanIdleBackgroundApps()
-        val msg = if (settings.mummyModeEnabled) {
-            "अरे वाह, ${res.clearedAppsCount} फालतू background apps बंद कर दिए। Free RAM ab ${res.freeRamAfterMb} MB hai!"
-        } else {
-            "Ji Sir, ${res.clearedAppsCount} background apps saaf kiye! Free RAM ab ${res.freeRamAfterMb} MB hai (+${res.freedMb} MB)."
-        }
+        val core = "${res.clearedAppsCount} background apps saaf kiye! Free RAM ab ${res.freeRamAfterMb} MB hai (+${res.freedMb} MB)."
+        val msg = FamilyMoodEngine.styleOfflineReply(settings.activeFamilyMood, core)
         KrishnaRuntimeState.updateHealth(healthMonitor.capture())
         KrishnaRuntimeState.addLog("CLEAN", msg, LogLevel.OK)
         localDb.addCommandHistory("Clean background apps", "ui", "OK", msg)
@@ -87,22 +100,25 @@ class KrishnaAgentOrchestrator(
         return msg
     }
 
-    fun triggerMummyCheckIn() {
+    fun triggerFamilyCheckIn(moodOverride: FamilyMood? = null) {
+        val mood = moodOverride ?: settings.activeFamilyMood
         val unfinished = localDb.getReminders().count { it.status == "SCHEDULED" }
-        val topic = MummyModeEngine.suggestTopicForCurrentTime(
+        val topic = FamilyMoodEngine.suggestTopicForCurrentTime(
             sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
             waterEnabled = settings.mummyWaterReminders,
             studyPriority = settings.mummyStudyPriority,
             unfinishedTaskCount = unfinished
         )
-        val msg = MummyModeEngine.pickMessage(topic, settings.mummyStrictnessLevel, unfinished, settings.mummyLastPrompt)
+        val msg = FamilyMoodEngine.pickMessage(mood, topic, settings.mummyStrictnessLevel, unfinished, settings.mummyLastPrompt)
         settings.mummyLastPrompt = msg
         localDb.addChatMessage("assistant", msg, AiMode.PRODUCTIVITY)
         KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
-        KrishnaRuntimeState.addLog("MUMMY", msg, LogLevel.INFO)
-        voiceEngine.preferFemaleIndianVoice = true
+        KrishnaRuntimeState.addLog(mood.label.uppercase(), msg, LogLevel.INFO)
+        voiceEngine.preferredVoiceGender = mood.voicePref
         speakIfEnabled(msg)
     }
+
+    fun triggerMummyCheckIn() = triggerFamilyCheckIn(settings.activeFamilyMood)
 
     fun summarizeConversation() {
         val msgs = localDb.getChatMessages(30)
@@ -275,10 +291,14 @@ class KrishnaAgentOrchestrator(
         val memoriesSummary = localDb.getMemories().take(12).joinToString("\n") { "- ${it.key}: ${it.value}" }
         val personality = buildString {
             append(settings.personalityHint)
-            if (settings.mummyModeEnabled) {
-                append("\n")
-                append(MummyModeEngine.buildSystemPersonalityInstruction(settings.mummyStrictnessLevel, settings.mummyStudyPriority))
-            }
+            append("\n")
+            append(
+                FamilyMoodEngine.buildSystemPersonalityInstruction(
+                    mood = settings.activeFamilyMood,
+                    level = settings.mummyStrictnessLevel,
+                    studyPriority = settings.mummyStudyPriority
+                )
+            )
         }
 
         val stepHistory = mutableListOf<String>()
@@ -374,6 +394,24 @@ class KrishnaAgentOrchestrator(
 
     private fun tryLocalCommand(command: String, source: String, mode: AiMode): Boolean {
         val lower = command.lowercase().trim()
+
+        // -1. Instant mood switching (JARVIS / Mummy / Papa / Sister / Brother)
+        FamilyMoodEngine.detectMoodSwitch(command)?.let { newMood ->
+            setFamilyMood(newMood, speakGreeting = false)
+            finishTurn(command, source, "OK", "${newMood.label} mood active! ${newMood.greeting}", mode)
+            return true
+        }
+
+        // -0.5. Friendly offline greeting matching active mood
+        if (lower in setOf("hi", "hello", "hey", "namaste", "kaise ho", "kya hal hai", "kya haal hai", "good morning", "good night")) {
+            val reply = if (lower.contains("good night") || lower.contains("so raha")) {
+                FamilyMoodEngine.pickMessage(settings.activeFamilyMood, MummyTopic.SLEEP, settings.mummyStrictnessLevel)
+            } else {
+                FamilyMoodEngine.buildOfflineGreeting(settings.activeFamilyMood)
+            }
+            finishTurn(command, source, "OK", reply, mode)
+            return true
+        }
 
         // 0. Custom voice aliases from SQLite
         localDb.getVoiceAliases().firstOrNull { lower.contains(it.aliasPhrase) }?.let { alias ->
@@ -650,7 +688,7 @@ class KrishnaAgentOrchestrator(
         KrishnaRuntimeState.setReply(text)
         if (settings.voiceRepliesEnabled && !KrishnaRuntimeState.isMuted.value) {
             voiceEngine.speechRate = settings.speechRate
-            voiceEngine.preferFemaleIndianVoice = settings.mummyModeEnabled
+            voiceEngine.preferredVoiceGender = settings.activeFamilyMood.voicePref
             voiceEngine.speak(text)
         }
     }

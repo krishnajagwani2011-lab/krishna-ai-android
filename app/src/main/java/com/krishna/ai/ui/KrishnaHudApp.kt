@@ -105,6 +105,7 @@ import com.krishna.ai.core.AiMode
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.SecurityPolicy
 import com.krishna.ai.core.WebSource
+import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.services.KrishnaAccessibilityService
 import com.krishna.ai.services.ReminderWorker
 import com.krishna.ai.ui.theme.KrishnaAmber
@@ -130,6 +131,8 @@ fun KrishnaHudApp(
     onRequestRuntimePermissions: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
+    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onOpenAiStudio: () -> Unit,
     onPickImageForVision: (String) -> Unit,
     onPickContactToDial: () -> Unit,
     onExportDataJson: () -> Unit
@@ -188,18 +191,22 @@ fun KrishnaHudApp(
                     onOpenApps = { selectedTab = 2 },
                     onOpenAutomation = { selectedTab = 3 },
                     onOpenAiSettings = {
-                        moreInitialSection = 4
+                        moreInitialSection = 3
                         selectedTab = 4
                     },
-                    onOpenMummy = {
-                        moreInitialSection = 1
-                        selectedTab = 4
-                    }
+                    onSelectFamilyMood = onSelectFamilyMood,
+                    onOpenAiStudio = onOpenAiStudio
                 )
                 1 -> ChatTab(
                     app = app,
                     onMicClick = onRequestMicAndStartVoice,
-                    onPickImage = onPickImageForVision
+                    onPickImage = onPickImageForVision,
+                    onSelectFamilyMood = onSelectFamilyMood,
+                    onOpenAiStudio = onOpenAiStudio,
+                    onOpenAiSettings = {
+                        moreInitialSection = 3
+                        selectedTab = 4
+                    }
                 )
                 2 -> AppsTab(app = app)
                 3 -> MemoryTab(app = app, onExportDataJson = onExportDataJson)
@@ -209,6 +216,8 @@ fun KrishnaHudApp(
                     onRequestRuntimePermissions = onRequestRuntimePermissions,
                     onToggleWakeWord = onToggleWakeWord,
                     onToggleMummyMode = onToggleMummyMode,
+                    onSelectFamilyMood = onSelectFamilyMood,
+                    onOpenAiStudio = onOpenAiStudio,
                     onPickContactToDial = onPickContactToDial,
                     onOpenCodingChat = {
                         app.settings.activeAiMode = AiMode.CODING
@@ -231,18 +240,22 @@ private fun CoreHomeTab(
     onOpenApps: () -> Unit,
     onOpenAutomation: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    onOpenMummy: () -> Unit
+    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onOpenAiStudio: () -> Unit
 ) {
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
     val reply by KrishnaRuntimeState.lastReply.collectAsState()
     val error by KrishnaRuntimeState.lastError.collectAsState()
     val health by KrishnaRuntimeState.health.collectAsState()
     val mode by KrishnaRuntimeState.activeMode.collectAsState()
+    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
     val backendStatus by KrishnaRuntimeState.backendStatus.collectAsState()
     val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
     val isMuted by KrishnaRuntimeState.isMuted.collectAsState()
-    val primary = MaterialTheme.colorScheme.primary
+    val basePrimary = MaterialTheme.colorScheme.primary
+    val primary = if (activeMood == FamilyMood.JARVIS) basePrimary else Color(activeMood.accentHex)
     val secondary = MaterialTheme.colorScheme.secondary
+    val needsAiKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -334,17 +347,39 @@ private fun CoreHomeTab(
 
         item {
             FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FamilyMood.entries.forEach { mood ->
+                    FilterChip(
+                        selected = activeMood == mood,
+                        onClick = { onSelectFamilyMood(mood) },
+                        label = { Text(mood.label, fontSize = 11.sp, fontWeight = if (activeMood == mood) FontWeight.Bold else FontWeight.Normal) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 StatusBadge("Mode: ${mode.label}", primary)
                 StatusBadge(if (guardianRunning) "24/7 Guardian ON" else "Guardian OFF", if (guardianRunning) KrishnaEmerald else KrishnaMuted)
-                Box(modifier = Modifier.clickable { onOpenMummy() }) {
-                    StatusBadge(
-                        if (app.settings.mummyModeEnabled) "Mummy: ${app.settings.mummyStrictnessLevel.label}" else "Mummy Mode (Tap)",
-                        if (app.settings.mummyModeEnabled) KrishnaAmber else KrishnaMuted
-                    )
+                Box(modifier = Modifier.clickable { app.orchestrator.triggerFamilyCheckIn(activeMood) }) {
+                    StatusBadge("${activeMood.label} Check-In 💬", primary)
+                }
+            }
+            if (needsAiKey) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = onOpenAiStudio, border = BorderStroke(1.dp, primary.copy(alpha = 0.65f))) {
+                        Text("Get Key (AI Studio)", fontSize = 11.sp, color = primary)
+                    }
+                    OutlinedButton(onClick = onOpenAiSettings, border = BorderStroke(1.dp, KrishnaBorder)) {
+                        Text("Paste Key", fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -426,21 +461,39 @@ private fun CoreHomeTab(
 private fun ChatTab(
     app: KrishnaApp,
     onMicClick: () -> Unit,
-    onPickImage: (String) -> Unit
+    onPickImage: (String) -> Unit,
+    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onOpenAiStudio: () -> Unit,
+    onOpenAiSettings: () -> Unit
 ) {
     val messages by KrishnaRuntimeState.chatMessages.collectAsState()
     val activeMode by KrishnaRuntimeState.activeMode.collectAsState()
+    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
     var autoMode by remember { mutableStateOf(app.settings.autoDetectMode) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = if (activeMood == FamilyMood.JARVIS) MaterialTheme.colorScheme.primary else Color(activeMood.accentHex)
+    val needsAiKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            FamilyMood.entries.forEach { mood ->
+                FilterChip(
+                    selected = activeMood == mood,
+                    onClick = { onSelectFamilyMood(mood) },
+                    label = { Text(mood.label, fontSize = 10.sp) }
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -465,6 +518,17 @@ private fun ChatTab(
                 },
                 label = { Text("Auto", fontSize = 10.sp) }
             )
+        }
+        if (needsAiKey) {
+            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = onOpenAiStudio, border = BorderStroke(1.dp, primary.copy(alpha = 0.65f)), modifier = Modifier.weight(1f)) {
+                    Text("Get Key (AI Studio)", fontSize = 10.sp, color = primary)
+                }
+                OutlinedButton(onClick = onOpenAiSettings, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.weight(1f)) {
+                    Text("Enter Key in Settings", fontSize = 10.sp)
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

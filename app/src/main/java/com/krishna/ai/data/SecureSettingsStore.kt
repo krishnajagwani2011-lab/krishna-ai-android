@@ -127,7 +127,19 @@ class SecureSettingsStore(context: Context) {
         get() = prefs.getInt(KEY_BATTERY_THRESHOLD, 20)
         set(value) = prefs.edit().putInt(KEY_BATTERY_THRESHOLD, value.coerceIn(5, 50)).apply()
 
-    // ---- Mummy Mode ----
+    // ---- Unified Family Mood & Reminders ----
+    var activeFamilyMood: com.krishna.ai.mummy.FamilyMood
+        get() {
+            val stored = prefs.getString(KEY_FAMILY_MOOD, null)
+            if (stored != null) return com.krishna.ai.mummy.FamilyMood.fromStored(stored)
+            return if (prefs.getBoolean(KEY_MUMMY_ENABLED, false)) {
+                com.krishna.ai.mummy.FamilyMood.MUMMY
+            } else {
+                com.krishna.ai.mummy.FamilyMood.JARVIS
+            }
+        }
+        set(value) = prefs.edit().putString(KEY_FAMILY_MOOD, value.name).apply()
+
     var mummyModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_MUMMY_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_MUMMY_ENABLED, value).apply()
@@ -229,6 +241,7 @@ class SecureSettingsStore(context: Context) {
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_TEMP_THRESHOLD = "temp_threshold_c"
         private const val KEY_BATTERY_THRESHOLD = "low_battery_pct"
+        private const val KEY_FAMILY_MOOD = "active_family_mood"
         private const val KEY_MUMMY_ENABLED = "mummy_mode_enabled"
         private const val KEY_MUMMY_LEVEL = "mummy_strictness_level"
         private const val KEY_MUMMY_INTERVAL = "mummy_reminder_minutes"

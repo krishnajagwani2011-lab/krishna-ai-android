@@ -1,21 +1,20 @@
-# KRISHNA AI ULTRA (`com.krishna.ai` • v3.0.0)
+# KRISHNA AI ULTRA (`com.krishna.ai` • v3.1.0)
 
-Voice-first personal AI assistant for Android built in **Kotlin + Jetpack Compose (Material 3)** with a dark futuristic JARVIS-inspired HUD, **Smart Background App Cleaner**, **Mummy Mode**, modular **Gemini Direct / Cloud Backend Gateway** providers, persistent local **SQLite** memory, and optional **Smart Home (Home Assistant)** + **Companion Desktop Agent** integrations.
+Voice-first personal AI assistant for Android built in **Kotlin + Jetpack Compose (Material 3)** with a dark futuristic JARVIS-inspired HUD, **unified Family Moods (`JARVIS`, `Mummy`, `Papa`, `Sister`, `Brother`)**, **Smart Background App Cleaner**, modular **Gemini Direct / Cloud Backend Gateway** providers, persistent local **SQLite** memory, and optional **Smart Home (Home Assistant)** + **Companion Desktop Agent** integrations.
 
-> **Honest Scope:** Built and unit/lint verified on Linux CI/devbox without a physical Android phone or emulator attached. On-device installation, Accessibility UI flows, TTS Indian female voice availability, and OEM battery policies vary by device/ROM.
+> **Honest Scope:** Built and unit/lint verified on Linux CI/devbox without a physical Android phone or emulator attached. On-device installation, Accessibility UI flows, TTS Indian male/female voice availability, and OEM battery policies vary by device/ROM.
 
-## Key Features (v3.0.0)
-- **5-Tab Futuristic UI (`Core`, `Chat`, `Apps`, `Memory`, `More`)**:
-  - **Core:** Large rotating glowing Chakra AI Core reacting to `IDLE / LISTENING / THINKING / SPEAKING / ACTING / WAITING_APPROVAL / BLOCKED / ERROR`, audio waveform bars, **Stop Speaking** + **Mute**, 5 main buttons (**Talk to Krishna**, **Type a message**, **Open Apps**, **Smart Automation**, **AI Settings**), live health metrics + **Clean RAM** & **Close Active** buttons.
-  - **Chat:** Multi-turn history, clickable web source chips, **7 AI Modes** (`Assistant`, `Voice`, `Study`, `Coding`, `Web Search`, `Automation`, `Productivity`) + Auto-detect, **Vision** (user-selected image/screenshot picker), **Summarize**, **Clear**.
-  - **Apps:** Play Store (`market://`), Chrome/websites (`https://`), YouTube Search, Google Maps Search, Calculator, Settings, Dial Screen (`ACTION_DIAL`, never silent call), Email Draft, searchable installed/sideloaded apps with **real app icons**, **Favorites**, App Info manual Force Stop button, and **Custom Voice Aliases**.
-  - **Memory:** On-device `KrishnaLocalDb` (SQLite — zero KSP/Room download fragility) with secret-guarded Memories (blocks passwords/API keys/OTPs/cards), Notes, `WorkManager` Reminders (with Doze timing note), Command History, JSON Export, and Clear All Data.
-  - **More:** Permissions/Setup (`ON_RESUME` live status), **Mummy Mode**, **Smart Home** (Home Assistant REST), **Desktop Agent / Coding**, **Settings** (BYOK vs Backend Gateway, 3 Safety Modes, 4 Accent Themes, Custom Name/Wake Word, Speech Speed, Auto-Clean RAM), and **About/Security/Logs**.
-- **Mummy Mode (Strict Caring Indian Mom):**
-  - 3 levels: `Caring Mummy`, `Strict Mummy`, `Extra Strict Mummy`.
-  - Varied, loving, humorous, **non-shaming** Hindi/Hinglish reminders for study, water, sleep, breaks, and unfinished tasks.
-  - Configurable interval, sleep hour, quiet hours, pause toggle, `WorkManager` notifications (`MummyReminderWorker`), and Indian female `hi-IN` TTS preference when installed on the device.
-  - **Honest disclosure:** Does NOT secretly spy on other apps.
+## Key Features (v3.1.0)
+- **Unified Family Moods (`JARVIS` • `Mummy` • `Papa` • `Sister` • `Brother`) — Right Inside Core, Chat & Voice:**
+  - Switch moods directly from the **Core** orb screen, **Chat** screen, **Settings**, or voice commands (`"Mummy mode on"`, `"Papa ban jao"`, `"Didi/Sister mode"`, `"Bhai/Brother mode"`, `"Jarvis mode"`).
+  - Live orb color tint, mood-specific offline replies/greetings, 3 shared intensity levels (`Caring`, `Strict`, `Extra Strict`), female/male `hi-IN` TTS voice preference when installed, configurable WorkManager check-ins, quiet hours, and strict non-shaming / non-spying rules.
+- **1-Tap AI Studio Key Shortcut:** Direct `Get Key (aistudio.google.com)` button opens `https://aistudio.google.com/apikey` in Chrome so you can paste your own key locally into AES-256 `EncryptedSharedPreferences` (never hardcoded into the APK or GitHub!).
+- **5-Tab Futuristic UI (`Core`, `Chat`, `Apps`, `Memory`, `More`):**
+  - **Core:** Large rotating glowing Chakra AI Core reacting to state & active mood, audio waveform bars, **Mute/Stop**, 5 main buttons, live health metrics + **Clean RAM** & **Close Active** buttons.
+  - **Chat:** Multi-turn history, clickable web sources, **Mood chips**, **7 AI Modes** (`Assistant`, `Voice`, `Study`, `Coding`, `Web Search`, `Automation`, `Productivity`) + Auto-detect, **Vision** image picker, **Summarize**, **Clear**.
+  - **Apps:** Play Store (`market://`), Chrome/websites (`https://`), YouTube Search, Google Maps Search, Calculator, Settings, Dial Screen (`ACTION_DIAL`), Email Draft, searchable installed/sideloaded apps with **real app icons**, **Favorites**, App Info manual Force Stop button, and **Custom Voice Aliases**.
+  - **Memory:** On-device `KrishnaLocalDb` (SQLite) with secret-guarded Memories, Notes, `WorkManager` Reminders, Command History, JSON Export, and Clear All Data.
+  - **More:** `Setup` (`ON_RESUME` live status), `Smart Home` (Home Assistant REST), `Desktop` (paired `desktop-agent/agent.py` & Coding mode), `Settings` (AI provider, unified Family Mood & reminders, 3 Safety Modes, 4 Accent Themes, Custom Name/Wake Word, Speech Speed, Auto-Clean RAM), and `About`.
 - **Smart Background App Cleaner & Active App Exit:**
   - Safe non-root `killBackgroundProcesses` skipping system, dialer, alarms, launcher, banking/UPI, and KRISHNA AI itself.
   - Optional Accessibility Home exit + manual App Info Force Stop shortcut + optional auto-clean on heat/low RAM.

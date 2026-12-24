@@ -56,7 +56,7 @@ class KrishnaApp : Application() {
         )
         voiceEngine = VoiceEngine(this).apply {
             speechRate = settings.speechRate
-            preferFemaleIndianVoice = settings.mummyModeEnabled
+            preferredVoiceGender = settings.activeFamilyMood.voicePref
         }
         orchestrator = KrishnaAgentOrchestrator(
             context = this,
@@ -72,6 +72,7 @@ class KrishnaApp : Application() {
 
         KrishnaRuntimeState.setAccentTheme(settings.accentTheme)
         KrishnaRuntimeState.setActiveMode(settings.activeAiMode)
+        KrishnaRuntimeState.setActiveFamilyMood(settings.activeFamilyMood)
         KrishnaRuntimeState.setFavoritePackages(settings.favoritePackages)
         KrishnaRuntimeState.setBackendStatus(
             when {

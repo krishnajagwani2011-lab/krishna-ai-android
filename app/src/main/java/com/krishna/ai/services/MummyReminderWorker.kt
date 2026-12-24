@@ -48,7 +48,8 @@ class MummyReminderWorker(
             count
         }.getOrDefault(0)
 
-        val topic = MummyModeEngine.suggestTopicForCurrentTime(
+        val mood = settings.activeFamilyMood
+        val topic = com.krishna.ai.mummy.FamilyMoodEngine.suggestTopicForCurrentTime(
             hour24 = hour,
             sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
             waterEnabled = settings.mummyWaterReminders,
@@ -56,7 +57,8 @@ class MummyReminderWorker(
             unfinishedTaskCount = unfinished
         )
 
-        val message = MummyModeEngine.pickMessage(
+        val message = com.krishna.ai.mummy.FamilyMoodEngine.pickMessage(
+            mood = mood,
             topic = topic,
             level = settings.mummyStrictnessLevel,
             unfinishedTaskCount = unfinished,
@@ -64,8 +66,8 @@ class MummyReminderWorker(
         )
         settings.mummyLastPrompt = message
 
-        postNotification("Mummy Mode (${settings.mummyStrictnessLevel.label})", message)
-        KrishnaRuntimeState.addLog("MUMMY", message, LogLevel.INFO)
+        postNotification("${mood.label} Mood (${settings.mummyStrictnessLevel.label})", message)
+        KrishnaRuntimeState.addLog(mood.label.uppercase(), message, LogLevel.INFO)
         KrishnaRuntimeState.setReply(message)
         return Result.success()
     }

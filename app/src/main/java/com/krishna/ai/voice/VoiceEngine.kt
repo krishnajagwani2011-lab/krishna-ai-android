@@ -23,7 +23,13 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     var speechRate: Float = 1.02f
 
     @Volatile
-    var preferFemaleIndianVoice: Boolean = false
+    var preferredVoiceGender: com.krishna.ai.mummy.VoiceGenderPref = com.krishna.ai.mummy.VoiceGenderPref.DEFAULT
+
+    var preferFemaleIndianVoice: Boolean
+        get() = preferredVoiceGender == com.krishna.ai.mummy.VoiceGenderPref.FEMALE
+        set(value) {
+            preferredVoiceGender = if (value) com.krishna.ai.mummy.VoiceGenderPref.FEMALE else com.krishna.ai.mummy.VoiceGenderPref.DEFAULT
+        }
 
     @Volatile
     var isSpeaking: Boolean = false
@@ -77,17 +83,29 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     private fun selectPreferredVoice(engine: TextToSpeech) {
         val hiIn = Locale("hi", "IN")
         val enIn = Locale("en", "IN")
-        if (preferFemaleIndianVoice) {
-            val voices = runCatching { engine.voices }.getOrNull().orEmpty()
-            val femaleHi = voices.firstOrNull { v ->
-                val loc = v.locale
-                val nm = v.name.lowercase()
-                loc.language == "hi" && (nm.contains("female") || nm.contains("hic") || nm.contains("hie") || nm.contains("hia"))
+        val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+        when (preferredVoiceGender) {
+            com.krishna.ai.mummy.VoiceGenderPref.FEMALE -> {
+                val femaleHi = voices.firstOrNull { v ->
+                    val nm = v.name.lowercase()
+                    v.locale.language == "hi" && (nm.contains("female") || nm.contains("hic") || nm.contains("hie") || nm.contains("hia"))
+                }
+                if (femaleHi != null) {
+                    engine.voice = femaleHi
+                    return
+                }
             }
-            if (femaleHi != null) {
-                engine.voice = femaleHi
-                return
+            com.krishna.ai.mummy.VoiceGenderPref.MALE -> {
+                val maleHi = voices.firstOrNull { v ->
+                    val nm = v.name.lowercase()
+                    v.locale.language == "hi" && (nm.contains("male") && !nm.contains("female") || nm.contains("hid") || nm.contains("hif") || nm.contains("hib"))
+                }
+                if (maleHi != null) {
+                    engine.voice = maleHi
+                    return
+                }
             }
+            com.krishna.ai.mummy.VoiceGenderPref.DEFAULT -> Unit
         }
         val res = engine.setLanguage(hiIn)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {

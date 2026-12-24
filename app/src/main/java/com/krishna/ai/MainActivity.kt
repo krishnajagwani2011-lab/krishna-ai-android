@@ -145,6 +145,8 @@ class MainActivity : ComponentActivity() {
                     onRequestRuntimePermissions = { requestCorePermissions() },
                     onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) },
                     onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
+                    onSelectFamilyMood = { mood -> app.orchestrator.setFamilyMood(mood) },
+                    onOpenAiStudio = { app.orchestrator.openAiStudioKeyPage() },
                     onPickImageForVision = { prompt -> pickImageForVision(prompt) },
                     onPickContactToDial = { requestContactDialPicker() },
                     onExportDataJson = { shareExportedJson() }
@@ -192,13 +194,13 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleMummyMode(enabled: Boolean) {
         app.settings.mummyModeEnabled = enabled
-        app.voiceEngine.preferFemaleIndianVoice = enabled
+        app.voiceEngine.preferredVoiceGender = app.settings.activeFamilyMood.voicePref
         if (enabled) {
             MummyReminderWorker.schedule(this, app.settings.mummyReminderMinutes)
-            KrishnaRuntimeState.addLog("MUMMY", "Mummy Mode active (${app.settings.mummyStrictnessLevel.label})", LogLevel.OK)
+            KrishnaRuntimeState.addLog("REMIND", "Proactive ${app.settings.activeFamilyMood.label} check-ins ON", LogLevel.OK)
         } else {
             MummyReminderWorker.cancel(this)
-            KrishnaRuntimeState.addLog("MUMMY", "Mummy Mode paused", LogLevel.INFO)
+            KrishnaRuntimeState.addLog("REMIND", "Proactive family check-ins paused", LogLevel.INFO)
         }
     }
 
