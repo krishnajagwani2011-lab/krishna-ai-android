@@ -36,9 +36,6 @@ jobs:
           node --test backend/test/server.test.js
           python3 -m unittest discover -s desktop-agent -p "test_*.py"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Restore optional release keystore from GitHub Secrets
         env:
           KEYSTORE_B64: ${{ secrets.KRISHNA_KEYSTORE_BASE64 }}
