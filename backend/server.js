@@ -313,6 +313,55 @@ export function createGatewayServer(options = {}) {
         return sendJson(res, 200, { query, results });
       }
 
+      if (req.method === "POST" && url.pathname === "/v1/live-token") {
+        checkDayReset();
+        if (isRateLimited(ip)) {
+          return sendJson(res, 429, { error: "Rate limit exceeded. Please wait a minute." });
+        }
+        if (dailyCount >= dailyCap) {
+          return sendJson(res, 429, { error: "Daily API request budget reached." });
+        }
+        if (!geminiApiKey) {
+          return sendJson(res, 503, { error: "Server GEMINI_API_KEY is not configured." });
+        }
+        const now = Date.now();
+        const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
+        const newSessionExpireTime = new Date(now + 60 * 1000).toISOString();
+        const tokenResp = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiApiKey
+          },
+          body: JSON.stringify({
+            uses: 1,
+            expireTime,
+            newSessionExpireTime,
+            liveConnectConstraints: {
+              model: "models/gemini-3.8-live",
+              config: {
+                sessionResumption: {},
+                responseModalities: ["AUDIO"]
+              }
+            }
+          })
+        });
+        const rawTok = await tokenResp.text();
+        if (!tokenResp.ok) {
+          return sendJson(res, tokenResp.status, {
+            error: `Live token provisioning HTTP ${tokenResp.status}`,
+            detail: rawTok.slice(0, 200)
+          });
+        }
+        dailyCount++;
+        const tokJson = JSON.parse(rawTok);
+        return sendJson(res, 200, {
+          token: tokJson.name,
+          expireTime,
+          model: "gemini-3.8-live"
+        });
+      }
+
       return sendJson(res, 404, { error: "Not found" });
     } catch (err) {
       const status = err?.statusCode || 500;

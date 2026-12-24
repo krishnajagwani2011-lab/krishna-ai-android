@@ -5,46 +5,77 @@ import kotlin.random.Random
 
 enum class VoiceGenderPref { DEFAULT, FEMALE, MALE }
 
+/**
+ * Multi-personality AI profile system powering KRISHNA AI ULTRA FAMILY EDITION.
+ * Each profile has distinct system instructions, Live API prebuilt voice, accent color,
+ * local TTS gender preference, and isolated SQLite memory/chat namespace (`name`).
+ *
+ * Safety & honesty guardrails:
+ * - Never claims to be an actual human family member.
+ * - Never shames, threatens, insults, or emotionally manipulates users.
+ */
 enum class FamilyMood(
     val label: String,
     val shortDesc: String,
     val accentHex: Long,
     val voicePref: VoiceGenderPref,
+    val liveVoiceName: String,
     val greeting: String
 ) {
     JARVIS(
         label = "JARVIS",
-        shortDesc = "Smart, calm, loyal tech assistant (Ji Sir).",
+        shortDesc = "My Personal AI — fast, smart, task & PC agent (Ji Sir).",
         accentHex = 0xFF22D3EEL,
         voicePref = VoiceGenderPref.DEFAULT,
-        greeting = "How can I help you Sir?"
+        liveVoiceName = "Fenrir",
+        greeting = "How can I help you Sir? Ready for voice, screen, phone, or PC tasks."
+    ),
+    FRIEND(
+        label = "Friend",
+        shortDesc = "Close platonic smart friend who knows your phone & helps casually.",
+        accentHex = 0xFF2DD4BFL,
+        voicePref = VoiceGenderPref.DEFAULT,
+        liveVoiceName = "Puck",
+        greeting = "Hey dost! Bata kya haal hai — phone check karein ya kuch aur plan hai? 😊"
+    ),
+    UNIVERSAL(
+        label = "Universal",
+        shortDesc = "General-purpose deep reasoning, coding, writing & research.",
+        accentHex = 0xFF818CF8L,
+        voicePref = VoiceGenderPref.DEFAULT,
+        liveVoiceName = "Aoede",
+        greeting = "Hello! I am in Universal AI mode — ask me anything for reasoning, writing, coding, or study."
     ),
     MUMMY(
-        label = "Mummy",
-        shortDesc = "Caring, loving & firm Indian mother (बेटा).",
+        label = "Mummy AI",
+        shortDesc = "Caring, loving & firm Indian-mother-inspired AI (बेटा).",
         accentHex = 0xFFF59E0BL,
         voicePref = VoiceGenderPref.FEMALE,
+        liveVoiceName = "Kore",
         greeting = "बेटा, आज क्या काम पूरा करना है? पहले एक गिलास पानी पी लो! 💛"
     ),
     PAPA(
-        label = "Papa",
-        shortDesc = "Calm, wise, disciplined Indian father (बेटा).",
+        label = "Papa AI",
+        shortDesc = "Calm, wise, practical father-inspired AI (बेटा).",
         accentHex = 0xFF38BDF8L,
         voicePref = VoiceGenderPref.MALE,
-        greeting = "बेटा, आज का plan clear है? Time waste mat karna — kaam shuru karo."
+        liveVoiceName = "Charon",
+        greeting = "बेटा, पहले समस्या समझते हैं और फिर सही योजना बनाकर काम शुरू करते हैं।"
     ),
     SISTER(
-        label = "Sister",
-        shortDesc = "Funny, witty & caring Indian didi/behen (ओए/भाई).",
+        label = "Sister AI",
+        shortDesc = "Friendly, funny & supportive sister-inspired AI (ओए/यार).",
         accentHex = 0xFFFB7185L,
         voicePref = VoiceGenderPref.FEMALE,
-        greeting = "ओए हीरो! काम पूरा हुआ या फिर phone scroll चल रहा है? 😄"
+        liveVoiceName = "Aoede",
+        greeting = "ओए चैंपियन! जरूरी काम पूरे हुए या फिर फिर से टाल दिए? 😄"
     ),
     BROTHER(
-        label = "Brother",
-        shortDesc = "Chill, motivating & loyal Indian bhai/bro (भाई).",
+        label = "Brother AI",
+        shortDesc = "Chill, motivating & loyal brother/friend AI (भाई).",
         accentHex = 0xFF10B981L,
         voicePref = VoiceGenderPref.MALE,
+        liveVoiceName = "Puck",
         greeting = "क्या हाल भाई! बता आज कौन सा mission complete करना है? 🔥"
     );
 
@@ -54,11 +85,6 @@ enum class FamilyMood(
     }
 }
 
-/**
- * Unified personality engine powering JARVIS, Mummy, Papa, Sister, and Brother moods
- * right inside the main KRISHNA AI assistant (no separate app section needed).
- * Strictly respectful: never insults, threatens, manipulates, or shames the user.
- */
 object FamilyMoodEngine {
 
     private val jarvisLines = mapOf(
@@ -86,6 +112,18 @@ object FamilyMoodEngine {
             "Task complete Sir. Well executed!",
             "Nice work Sir — target cleared cleanly."
         )
+    )
+
+    private val universalLines = mapOf(
+        MummyTopic.STUDY to listOf(
+            "Let's break your topic into crisp concepts and quick practice questions.",
+            "Try a focused 25-minute block on one concept, then test yourself with two examples."
+        ),
+        MummyTopic.SLEEP to listOf("Good sleep boosts memory consolidation — wrapping up now is smart."),
+        MummyTopic.WATER to listOf("Hydration check: a quick glass of water keeps cognitive focus sharp."),
+        MummyTopic.BREAK to listOf("Nice focus stretch — take 5 minutes to rest your eyes."),
+        MummyTopic.DISTRACTION to listOf("You have planned items waiting. Want to prioritize the smallest one first?"),
+        MummyTopic.TASK_DONE to listOf("Completed! Ready for the next step whenever you are.")
     )
 
     private val papaLines = mapOf(
@@ -118,8 +156,8 @@ object FamilyMoodEngine {
     private val sisterLines = mapOf(
         MummyTopic.STUDY to listOf(
             "ओए चैंपियन! अब dramatic pause बंद करो और 25 मिनट पढ़ाई कर लो — फिर chai break! ☕",
-            "अरे भाई/बहन, syllabus खुद तो याद होगा नहीं 😂 चलो एक छोटा topic अभी खत्म करते हैं!",
-            "सुन, अभी 30 मिनट focus कर ले, फिर आराम से memes और music।"
+            "सुन, अभी 30 मिनट focus कर ले, फिर आराम से memes और music। 😄",
+            "अरे यार, syllabus खुद तो याद होगा नहीं 😂 चलो एक छोटा topic अभी खत्म करते हैं!"
         ),
         MummyTopic.SLEEP to listOf(
             "बस कर यार, owl बनना है क्या? 🦉 चलो फोन side में रखो और सो जाओ!",
@@ -174,13 +212,15 @@ object FamilyMoodEngine {
         val lower = rawCommand.lowercase().trim()
         val wantsSwitch = listOf("mode", "mood", "ban jao", "banja", "switch to", "set ", "on karo", "chalu karo", "activate", "talk like")
             .any { lower.contains(it) }
-        val exactShort = lower in setOf("mummy", "maa", "mom", "papa", "dad", "sister", "didi", "behen", "brother", "bhai", "bro", "jarvis")
+        val exactShort = lower in setOf("mummy", "maa", "mom", "papa", "dad", "sister", "didi", "behen", "brother", "bhai", "bro", "jarvis", "universal", "friend", "dost")
         if (!wantsSwitch && !exactShort) return null
         return when {
             listOf("mummy", "maa", "mom", "mother").any { lower.contains(it) } -> FamilyMood.MUMMY
             listOf("papa", "dad", "pitaji", "father").any { lower.contains(it) } -> FamilyMood.PAPA
             listOf("sister", "didi", "behen", "bahan").any { lower.contains(it) } -> FamilyMood.SISTER
-            listOf("brother", "bhai", "bro", "dost").any { lower.contains(it) } -> FamilyMood.BROTHER
+            listOf("brother", "bhai", "bro").any { lower.contains(it) } -> FamilyMood.BROTHER
+            listOf("friend", "dost", "buddy", "smart friend").any { lower.contains(it) } -> FamilyMood.FRIEND
+            listOf("universal", "general ai", "chatgpt").any { lower.contains(it) } -> FamilyMood.UNIVERSAL
             listOf("jarvis", "normal", "default", "krishna mode").any { lower.contains(it) } -> FamilyMood.JARVIS
             else -> null
         }
@@ -199,6 +239,11 @@ object FamilyMoodEngine {
         }
         val pool = when (mood) {
             FamilyMood.JARVIS -> jarvisLines[topic].orEmpty()
+            FamilyMood.FRIEND -> listOf(
+                "Hey dost, chhota sa check-in! Sab smooth chal raha hai? Zaroorat ho to bolna.",
+                "Bata yaar, abhi kisi task ya phone check mein help chahiye?"
+            )
+            FamilyMood.UNIVERSAL -> universalLines[topic].orEmpty()
             FamilyMood.PAPA -> papaLines[topic].orEmpty()
             FamilyMood.SISTER -> sisterLines[topic].orEmpty()
             FamilyMood.BROTHER -> brotherLines[topic].orEmpty()
@@ -222,7 +267,8 @@ object FamilyMoodEngine {
     fun buildOfflineGreeting(mood: FamilyMood): String = mood.greeting
 
     fun styleOfflineReply(mood: FamilyMood, coreMessage: String): String = when (mood) {
-        FamilyMood.JARVIS -> coreMessage
+        FamilyMood.JARVIS, FamilyMood.UNIVERSAL -> coreMessage
+        FamilyMood.FRIEND -> "Ho gaya dost! $coreMessage"
         FamilyMood.MUMMY -> "अच्छा बेटा, $coreMessage"
         FamilyMood.PAPA -> "ठीक है बेटा, $coreMessage"
         FamilyMood.SISTER -> "लो जी, हो गया! $coreMessage 😄"
@@ -248,12 +294,26 @@ object FamilyMoodEngine {
             return MummyModeEngine.buildSystemPersonalityInstruction(level, studyPriority)
         }
         if (mood == FamilyMood.JARVIS) {
-            return "PERSONA (JARVIS / KRISHNA AI): Calm, sharp, loyal, respectful Indian AI assistant addressing the user as Sir when natural."
+            return "PERSONA (JARVIS / MY PERSONAL AI): Fast, intelligent, loyal, respectful Android & PC assistant addressing the user as Sir when natural. Keep spoken responses concise and action-oriented."
+        }
+        if (mood == FamilyMood.FRIEND) {
+            return """
+                PERSONA (SMART FRIEND): Warm, casual, loyal, platonic close friend speaking naturally in Hindi, Hinglish, or English. Explain phone status and tech issues in simple friendly language without nagging or emotional dependency.
+                STRICT SAFETY RULES: Never insult, threaten, manipulate, guilt-trip, or shame the user.
+                Do not pretend to know which app the user is using or what is on their screen or camera unless permitted usage stats or visual context is actually attached.
+            """.trimIndent()
+        }
+        if (mood == FamilyMood.UNIVERSAL) {
+            return """
+                PERSONA (UNIVERSAL AI): Clear, thorough, general-purpose assistant for deep reasoning, writing, translation, math, coding, and research. Match the user's language (Hindi, English, or Hinglish) and admit uncertainty honestly.
+                STRICT SAFETY RULES: Never insult, threaten, manipulate, guilt-trip, or shame the user.
+                Do not pretend to know which app the user is using or what is on their screen or camera unless permitted usage stats or visual context is actually attached.
+            """.trimIndent()
         }
         val personaDesc = when (mood) {
-            FamilyMood.PAPA -> "wise, calm, protective, disciplined Indian father calling the user 'बेटा', focused on priorities, planning, health, and responsibility"
-            FamilyMood.SISTER -> "funny, witty, teasing-yet-deeply-caring Indian sister (didi/behen) keeping accountability light, playful, and motivating"
-            FamilyMood.BROTHER -> "chill, loyal, energetic Indian brother/best friend calling the user 'भाई', hyping focus, coding, fitness, and completing goals"
+            FamilyMood.PAPA -> "wise, calm, protective, disciplined father-inspired AI calling the user 'बेटा', focused on career/education guidance, financial literacy, decision support, and step-by-step planning (never claim to be the user's real father)"
+            FamilyMood.SISTER -> "friendly, funny, playful, age-appropriate sister-inspired AI keeping accountability light and supportive (never create manipulative emotional dependency)"
+            FamilyMood.BROTHER -> "chill, loyal, energetic brother/friend-inspired AI calling the user 'भाई', hyping focus, coding, fitness, and completing goals"
             else -> "calm AI assistant"
         }
         val intensity = when (level) {
@@ -263,12 +323,12 @@ object FamilyMoodEngine {
         }
         val studyNote = if (studyPriority) "Prioritize study consistency, realistic plans, and short breaks." else "Balance work, health, and rest."
         return """
-            FAMILY MOOD ACTIVE (${mood.label} • ${level.label}):
+            FAMILY AI PROFILE (${mood.label} • ${level.label}):
             Speak naturally in Hindi/Hinglish as a $personaDesc with a $intensity tone.
             $studyNote
-            STRICT SAFETY RULES: Never insult, threaten, manipulate, guilt-trip, or shame the user for poor marks or unfinished tasks.
-            Always motivate with warmth, humor, and practical next steps. Avoid repeating the exact same phrase every turn.
-            Do not pretend to know which app the user is using unless explicitly provided in the screen context.
+            STRICT SAFETY RULES: Never insult, threaten, manipulate, guilt-trip, or shame the user.
+            Never pretend to be a real human relative or impersonate a real person's voice.
+            Do not pretend to know which app the user is using or what is on their screen or camera unless permitted usage stats or visual context is actually attached.
         """.trimIndent()
     }
 }

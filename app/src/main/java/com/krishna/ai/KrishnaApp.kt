@@ -9,6 +9,8 @@ import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
 import com.krishna.ai.desktop.DesktopAgentClient
+import com.krishna.ai.device.DeviceIntelligenceEngine
+import com.krishna.ai.live.LiveSessionManager
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
 import com.krishna.ai.services.GuardianWatchdogWorker
@@ -22,6 +24,10 @@ class KrishnaApp : Application() {
     lateinit var localDb: KrishnaLocalDb
         private set
     lateinit var healthMonitor: DeviceHealthMonitor
+        private set
+    lateinit var deviceIntel: DeviceIntelligenceEngine
+        private set
+    lateinit var liveSession: LiveSessionManager
         private set
     lateinit var appCleaner: BackgroundAppCleaner
         private set
@@ -45,6 +51,8 @@ class KrishnaApp : Application() {
 
         localDb = KrishnaLocalDb(this)
         healthMonitor = DeviceHealthMonitor(this)
+        deviceIntel = DeviceIntelligenceEngine(this)
+        liveSession = LiveSessionManager(this, settings, localDb)
         appCleaner = BackgroundAppCleaner(this)
         homeAssistant = HomeAssistantClient()
         desktopClient = DesktopAgentClient()
@@ -67,6 +75,7 @@ class KrishnaApp : Application() {
             settings = settings,
             localDb = localDb,
             healthMonitor = healthMonitor,
+            deviceIntel = deviceIntel,
             appCleaner = appCleaner,
             desktopClient = desktopClient,
             providerSelector = {
@@ -97,10 +106,11 @@ class KrishnaApp : Application() {
     }
 
     fun refreshDbState() {
+        val pid = settings.activeFamilyMood.name
         runCatching {
-            KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
-            KrishnaRuntimeState.setMemories(localDb.getMemories())
-            KrishnaRuntimeState.setNotes(localDb.getNotes())
+            KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
+            KrishnaRuntimeState.setMemories(localDb.getMemories(profileId = pid))
+            KrishnaRuntimeState.setNotes(localDb.getNotes(profileId = pid))
             KrishnaRuntimeState.setReminders(localDb.getReminders())
             KrishnaRuntimeState.setVoiceAliases(localDb.getVoiceAliases())
             KrishnaRuntimeState.setCommandHistory(localDb.getCommandHistory())
@@ -118,6 +128,7 @@ class KrishnaApp : Application() {
     }
 
     override fun onTerminate() {
+        runCatching { liveSession.endSession() }
         runCatching { voiceEngine.shutdown() }
         runCatching { localDb.close() }
         super.onTerminate()

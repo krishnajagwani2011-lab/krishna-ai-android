@@ -21,6 +21,8 @@ class FamilyMoodEngineTest {
         assertEquals(FamilyMood.SISTER, FamilyMoodEngine.detectMoodSwitch("Didi mode"))
         assertEquals(FamilyMood.SISTER, FamilyMoodEngine.detectMoodSwitch("sister mood chalu karo"))
         assertEquals(FamilyMood.BROTHER, FamilyMoodEngine.detectMoodSwitch("bhai mode"))
+        assertEquals(FamilyMood.FRIEND, FamilyMoodEngine.detectMoodSwitch("smart friend mode"))
+        assertEquals(FamilyMood.UNIVERSAL, FamilyMoodEngine.detectMoodSwitch("universal mode"))
         assertEquals(FamilyMood.JARVIS, FamilyMoodEngine.detectMoodSwitch("Jarvis mode"))
         assertNull(FamilyMoodEngine.detectMoodSwitch("Chrome kholo"))
         assertNull(FamilyMoodEngine.detectMoodSwitch("YouTube search Android"))
@@ -33,6 +35,8 @@ class FamilyMoodEngineTest {
         assertEquals(VoiceGenderPref.MALE, FamilyMood.PAPA.voicePref)
         assertEquals(VoiceGenderPref.MALE, FamilyMood.BROTHER.voicePref)
         assertEquals(VoiceGenderPref.DEFAULT, FamilyMood.JARVIS.voicePref)
+        assertEquals("Kore", FamilyMood.MUMMY.liveVoiceName)
+        assertEquals("Charon", FamilyMood.PAPA.liveVoiceName)
     }
 
     @Test

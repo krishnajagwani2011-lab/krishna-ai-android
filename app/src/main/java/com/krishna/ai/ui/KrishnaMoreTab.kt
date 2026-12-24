@@ -112,33 +112,90 @@ fun MoreTab(
     onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit,
     onPickContactToDial: () -> Unit,
+    onExportDataJson: () -> Unit,
     onOpenCodingChat: () -> Unit
 ) {
-    var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0, 4)) }
-    val sections = listOf("Setup", "Smart Home", "Desktop", "Settings", "About")
+    var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0, 6)) }
+    val sections = listOf("Memory", "Phone Health", "Setup", "Smart Home", "Desktop", "Settings", "About")
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Control Center", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             sections.forEachIndexed { idx, label ->
                 FilterChip(
                     selected = section == idx,
                     onClick = { section = idx },
-                    label = { Text(label, fontSize = 12.sp) }
+                    label = { Text(label, fontSize = 11.sp) }
                 )
             }
         }
         Spacer(Modifier.height(10.dp))
         when (section) {
-            0 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onPickContactToDial)
-            1 -> SmartHomeSection(app)
-            2 -> DesktopAndCodingSection(app, onOpenCodingChat)
-            3 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onSelectFamilyMood, onOpenAiStudio)
-            4 -> AboutAndLogsSection(app)
+            0 -> MemoryTab(app = app, onExportDataJson = onExportDataJson)
+            1 -> PhoneHealthSection(app = app)
+            2 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onPickContactToDial)
+            3 -> SmartHomeSection(app)
+            4 -> DesktopAndCodingSection(app, onOpenCodingChat)
+            5 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onSelectFamilyMood, onOpenAiStudio)
+            6 -> AboutAndLogsSection(app)
+        }
+    }
+}
+
+@Composable
+private fun PhoneHealthSection(app: KrishnaApp) {
+    var report by remember { mutableStateOf(app.deviceIntel.generateReport()) }
+    var savedMsg by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            SectionCard("Phone Health Report (Score: ${report.overallScore}/100)") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            report = app.deviceIntel.generateReport()
+                            savedMsg = "Fresh device scan complete (local only)."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Scan Now", fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            val pid = app.settings.activeFamilyMood.name
+                            app.localDb.addNote("Phone Health (${report.overallScore}/100)", report.toReadableSummary(), profileId = pid)
+                            KrishnaRuntimeState.setNotes(app.localDb.getNotes(profileId = pid))
+                            savedMsg = "Saved locally to ${app.settings.activeFamilyMood.label} Notes."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Save Report", fontSize = 12.sp) }
+                }
+                if (!report.usage.permissionGranted) {
+                    OutlinedButton(
+                        onClick = { app.deviceIntel.usageAnalyzer.openUsageAccessSettings() },
+                        border = BorderStroke(1.dp, KrishnaAmber),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Enable Usage Access (Top Apps)", color = KrishnaAmber, fontSize = 11.sp)
+                    }
+                }
+                savedMsg?.let { Text(it, color = KrishnaEmerald, fontSize = 11.sp) }
+                Text(report.toReadableSummary(), color = KrishnaText, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+        item {
+            SectionCard("Honest Background & Privacy Rules") {
+                Text(
+                    "• Screen off / locked: Foreground Guardian & scheduled reminders can run (OEM battery settings matter).\n" +
+                        "• App closed: WorkManager resumes permitted tasks.\n" +
+                        "• Phone completely powered OFF: No Android app can run; permitted features resume after boot.\n" +
+                        "• Reports stay local on device unless you explicitly share or paste them into AI Chat.",
+                    color = KrishnaMuted,
+                    fontSize = 11.sp
+                )
+            }
         }
     }
 }

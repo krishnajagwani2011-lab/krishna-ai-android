@@ -16,8 +16,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Persistent on-device SQLite storage (Android SDK SQLiteOpenHelper — zero KSP/Room download fragility)
- * backing multi-turn chat, user-approved memories, notes, reminders, voice aliases, and command history.
+ * Persistent on-device SQLite storage (DB v2) with **strict per-profile isolation** (`profile_id`)
+ * so Mummy AI, Papa AI, Sister AI, Brother AI, Universal AI, and My Personal JARVIS never mix
+ * memories, chats, or notes unless explicitly switched.
  * Refuses to persist API keys, passwords, tokens, OTPs, or card numbers as conversational memory.
  */
 class KrishnaLocalDb(context: Context) :
@@ -32,7 +33,8 @@ class KrishnaLocalDb(context: Context) :
                 content TEXT NOT NULL,
                 mode TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
-                sources_json TEXT NOT NULL DEFAULT ''
+                sources_json TEXT NOT NULL DEFAULT '',
+                profile_id TEXT NOT NULL DEFAULT 'JARVIS'
             )
             """.trimIndent()
         )
@@ -43,7 +45,8 @@ class KrishnaLocalDb(context: Context) :
                 category TEXT NOT NULL,
                 mem_key TEXT NOT NULL,
                 mem_value TEXT NOT NULL,
-                updated_at_ms INTEGER NOT NULL
+                updated_at_ms INTEGER NOT NULL,
+                profile_id TEXT NOT NULL DEFAULT 'JARVIS'
             )
             """.trimIndent()
         )
@@ -53,7 +56,8 @@ class KrishnaLocalDb(context: Context) :
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 body TEXT NOT NULL,
-                created_at_ms INTEGER NOT NULL
+                created_at_ms INTEGER NOT NULL,
+                profile_id TEXT NOT NULL DEFAULT 'JARVIS'
             )
             """.trimIndent()
         )
@@ -94,11 +98,15 @@ class KrishnaLocalDb(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Additive future migrations go here without dropping user data.
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE chat_messages ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
+            runCatching { db.execSQL("ALTER TABLE memories ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
+            runCatching { db.execSQL("ALTER TABLE notes ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
+        }
     }
 
-    // ---- Chat Messages ----
-    fun addChatMessage(role: String, content: String, mode: AiMode, sourcesJson: String = ""): Long {
+    // ---- Chat Messages (profile-isolated) ----
+    fun addChatMessage(role: String, content: String, mode: AiMode, sourcesJson: String = "", profileId: String = "JARVIS"): Long {
         val safeContent = SecurityPolicy.redactOtpAndSecrets(content)
         val cv = ContentValues().apply {
             put("role", role)
@@ -106,16 +114,25 @@ class KrishnaLocalDb(context: Context) :
             put("mode", mode.name)
             put("timestamp_ms", System.currentTimeMillis())
             put("sources_json", sourcesJson)
+            put("profile_id", profileId)
         }
         return writableDatabase.insert("chat_messages", null, cv)
     }
 
-    fun getChatMessages(limit: Int = 80): List<ChatMessage> {
+    fun getChatMessages(limit: Int = 80, profileId: String? = null): List<ChatMessage> {
         val list = mutableListOf<ChatMessage>()
-        readableDatabase.rawQuery(
-            "SELECT id, role, content, mode, timestamp_ms, sources_json FROM chat_messages ORDER BY id DESC LIMIT ?",
-            arrayOf(limit.toString())
-        ).use { c ->
+        val cursor = if (profileId.isNullOrBlank()) {
+            readableDatabase.rawQuery(
+                "SELECT id, role, content, mode, timestamp_ms, sources_json FROM chat_messages ORDER BY id DESC LIMIT ?",
+                arrayOf(limit.toString())
+            )
+        } else {
+            readableDatabase.rawQuery(
+                "SELECT id, role, content, mode, timestamp_ms, sources_json FROM chat_messages WHERE profile_id=? ORDER BY id DESC LIMIT ?",
+                arrayOf(profileId, limit.toString())
+            )
+        }
+        cursor.use { c ->
             while (c.moveToNext()) {
                 list += ChatMessage(
                     id = c.getLong(0),
@@ -130,12 +147,13 @@ class KrishnaLocalDb(context: Context) :
         return list.reversed()
     }
 
-    fun clearChatMessages() {
-        writableDatabase.delete("chat_messages", null, null)
+    fun clearChatMessages(profileId: String? = null) {
+        if (profileId.isNullOrBlank()) writableDatabase.delete("chat_messages", null, null)
+        else writableDatabase.delete("chat_messages", "profile_id=?", arrayOf(profileId))
     }
 
-    // ---- Memories (guarded against secrets!) ----
-    fun saveMemory(category: String, key: String, value: String): Long {
+    // ---- Memories (guarded against secrets + profile-isolated) ----
+    fun saveMemory(category: String, key: String, value: String, profileId: String = "JARVIS"): Long {
         if (SecurityPolicy.containsSensitiveSecret(key) || SecurityPolicy.containsSensitiveSecret(value)) {
             return -1L
         }
@@ -145,20 +163,23 @@ class KrishnaLocalDb(context: Context) :
             put("mem_key", key.trim())
             put("mem_value", cleanValue)
             put("updated_at_ms", System.currentTimeMillis())
+            put("profile_id", profileId)
         }
         return writableDatabase.insert("memories", null, cv)
     }
 
-    fun getMemories(query: String = ""): List<MemoryEntry> {
+    fun getMemories(query: String = "", profileId: String? = null): List<MemoryEntry> {
         val list = mutableListOf<MemoryEntry>()
         val q = "%${query.trim()}%"
-        val cursor = if (query.isBlank()) {
-            readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories ORDER BY updated_at_ms DESC", null)
-        } else {
-            readableDatabase.rawQuery(
-                "SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories WHERE mem_key LIKE ? OR mem_value LIKE ? ORDER BY updated_at_ms DESC",
-                arrayOf(q, q)
-            )
+        val cursor = when {
+            profileId.isNullOrBlank() && query.isBlank() ->
+                readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories ORDER BY updated_at_ms DESC", null)
+            profileId.isNullOrBlank() ->
+                readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories WHERE mem_key LIKE ? OR mem_value LIKE ? ORDER BY updated_at_ms DESC", arrayOf(q, q))
+            query.isBlank() ->
+                readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories WHERE profile_id=? ORDER BY updated_at_ms DESC", arrayOf(profileId))
+            else ->
+                readableDatabase.rawQuery("SELECT id, category, mem_key, mem_value, updated_at_ms FROM memories WHERE profile_id=? AND (mem_key LIKE ? OR mem_value LIKE ?) ORDER BY updated_at_ms DESC", arrayOf(profileId, q, q))
         }
         cursor.use { c ->
             while (c.moveToNext()) {
@@ -172,19 +193,25 @@ class KrishnaLocalDb(context: Context) :
         writableDatabase.delete("memories", "id=?", arrayOf(id.toString()))
     }
 
-    // ---- Notes ----
-    fun addNote(title: String, body: String): Long {
+    // ---- Notes (profile-isolated) ----
+    fun addNote(title: String, body: String, profileId: String = "JARVIS"): Long {
         val cv = ContentValues().apply {
             put("title", title.trim().ifEmpty { "Quick Note" })
             put("body", SecurityPolicy.redactOtpAndSecrets(body.trim()))
             put("created_at_ms", System.currentTimeMillis())
+            put("profile_id", profileId)
         }
         return writableDatabase.insert("notes", null, cv)
     }
 
-    fun getNotes(): List<NoteEntry> {
+    fun getNotes(profileId: String? = null): List<NoteEntry> {
         val list = mutableListOf<NoteEntry>()
-        readableDatabase.rawQuery("SELECT id, title, body, created_at_ms FROM notes ORDER BY created_at_ms DESC", null).use { c ->
+        val cursor = if (profileId.isNullOrBlank()) {
+            readableDatabase.rawQuery("SELECT id, title, body, created_at_ms FROM notes ORDER BY created_at_ms DESC", null)
+        } else {
+            readableDatabase.rawQuery("SELECT id, title, body, created_at_ms FROM notes WHERE profile_id=? ORDER BY created_at_ms DESC", arrayOf(profileId))
+        }
+        cursor.use { c ->
             while (c.moveToNext()) list += NoteEntry(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3))
         }
         return list
@@ -317,6 +344,6 @@ class KrishnaLocalDb(context: Context) :
 
     companion object {
         private const val DB_NAME = "krishna_ai_memory.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

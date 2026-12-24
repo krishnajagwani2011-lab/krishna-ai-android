@@ -133,6 +133,10 @@ fun KrishnaHudApp(
     onToggleMummyMode: (Boolean) -> Unit,
     onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit,
+    onStartLiveVoice: () -> Unit,
+    onStartLiveCamera: () -> Unit,
+    onStartScreenShare: () -> Unit,
+    onStopScreenShare: () -> Unit,
     onPickImageForVision: (String) -> Unit,
     onPickContactToDial: () -> Unit,
     onExportDataJson: () -> Unit
@@ -153,20 +157,20 @@ fun KrishnaHudApp(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chat") },
-                    label = { Text("Chat", fontSize = 11.sp) }
+                    icon = { Icon(Icons.Default.Mic, contentDescription = "Live") },
+                    label = { Text("Live", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
-                    label = { Text("Apps", fontSize = 11.sp) }
+                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chat") },
+                    label = { Text("Chat", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Bookmark, contentDescription = "Memory") },
-                    label = { Text("Memory", fontSize = 11.sp) }
+                    icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
+                    label = { Text("Apps", fontSize = 11.sp) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
@@ -187,33 +191,53 @@ fun KrishnaHudApp(
                 0 -> CoreHomeTab(
                     app = app,
                     onTalkClick = onRequestMicAndStartVoice,
-                    onOpenChat = { selectedTab = 1 },
-                    onOpenApps = { selectedTab = 2 },
-                    onOpenAutomation = { selectedTab = 3 },
+                    onOpenChat = { selectedTab = 2 },
+                    onOpenApps = { selectedTab = 3 },
+                    onOpenAutomation = {
+                        moreInitialSection = 0
+                        selectedTab = 4
+                    },
                     onOpenAiSettings = {
-                        moreInitialSection = 3
+                        moreInitialSection = 5
                         selectedTab = 4
                     },
                     onOpenDesktop = {
-                        moreInitialSection = 2
+                        moreInitialSection = 4
                         selectedTab = 4
                     },
+                    onOpenPhoneHealth = {
+                        moreInitialSection = 1
+                        selectedTab = 4
+                    },
+                    onOpenLive = { selectedTab = 1 },
                     onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio
                 )
-                1 -> ChatTab(
+                1 -> LiveModeTab(
+                    app = app,
+                    onSelectFamilyMood = onSelectFamilyMood,
+                    onStartLiveVoice = onStartLiveVoice,
+                    onStartLiveCamera = onStartLiveCamera,
+                    onStartScreenShare = onStartScreenShare,
+                    onStopScreenShare = onStopScreenShare,
+                    onOpenAiStudio = onOpenAiStudio,
+                    onOpenAiSettings = {
+                        moreInitialSection = 5
+                        selectedTab = 4
+                    }
+                )
+                2 -> ChatTab(
                     app = app,
                     onMicClick = onRequestMicAndStartVoice,
                     onPickImage = onPickImageForVision,
                     onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio,
                     onOpenAiSettings = {
-                        moreInitialSection = 3
+                        moreInitialSection = 5
                         selectedTab = 4
                     }
                 )
-                2 -> AppsTab(app = app)
-                3 -> MemoryTab(app = app, onExportDataJson = onExportDataJson)
+                3 -> AppsTab(app = app)
                 4 -> MoreTab(
                     app = app,
                     initialSection = moreInitialSection,
@@ -223,11 +247,12 @@ fun KrishnaHudApp(
                     onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio,
                     onPickContactToDial = onPickContactToDial,
+                    onExportDataJson = onExportDataJson,
                     onOpenCodingChat = {
                         app.settings.activeAiMode = AiMode.CODING
                         app.settings.autoDetectMode = false
                         KrishnaRuntimeState.setActiveMode(AiMode.CODING)
-                        selectedTab = 1
+                        selectedTab = 2
                     }
                 )
             }
@@ -245,6 +270,8 @@ private fun CoreHomeTab(
     onOpenAutomation: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenDesktop: () -> Unit,
+    onOpenPhoneHealth: () -> Unit,
+    onOpenLive: () -> Unit,
     onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit
 ) {
@@ -382,6 +409,12 @@ private fun CoreHomeTab(
                         else -> KrishnaAmber
                     }
                     StatusBadge(pcLabel, pcCol)
+                }
+                Box(modifier = Modifier.clickable { onOpenPhoneHealth() }) {
+                    StatusBadge("Phone Health Report", KrishnaEmerald)
+                }
+                Box(modifier = Modifier.clickable { onOpenLive() }) {
+                    StatusBadge("Live Voice/Cam/Screen", primary)
                 }
                 Box(modifier = Modifier.clickable { app.orchestrator.triggerFamilyCheckIn(activeMood) }) {
                     StatusBadge("${activeMood.label} Check-In 💬", primary)
@@ -823,8 +856,9 @@ private fun AppsTab(app: KrishnaApp) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
+internal fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
     val context = LocalContext.current
+    val activeProfile by KrishnaRuntimeState.activeFamilyMood.collectAsState()
     val memories by KrishnaRuntimeState.memories.collectAsState()
     val notes by KrishnaRuntimeState.notes.collectAsState()
     val reminders by KrishnaRuntimeState.reminders.collectAsState()
@@ -843,7 +877,7 @@ private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Memory & Automation", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Memory (${activeProfile.label})", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Row {
                 IconButton(onClick = onExportDataJson) {
                     Icon(Icons.Default.Download, contentDescription = "Export JSON", tint = MaterialTheme.colorScheme.primary)
@@ -864,18 +898,19 @@ private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
             when (sub) {
                 0 -> {
                     item {
-                        SectionCard("Add User-Approved Memory") {
-                            Text("Passwords, OTPs, API keys & card numbers are automatically rejected.", color = KrishnaMuted, fontSize = 11.sp)
+                        SectionCard("Add ${activeProfile.label} Profile Memory (Isolated)") {
+                            Text("Isolated to ${activeProfile.label}. Passwords, OTPs, API keys & cards are automatically rejected.", color = KrishnaMuted, fontSize = 11.sp)
                             OutlinedTextField(memKey, { memKey = it }, label = { Text("Topic / Key (e.g. Exam goal)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(memVal, { memVal = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             memError?.let { Text(it, color = KrishnaCoral, fontSize = 11.sp) }
                             Button(onClick = {
                                 if (memKey.isNotBlank() && memVal.isNotBlank()) {
-                                    val id = app.localDb.saveMemory("preference", memKey, memVal)
+                                    val pid = activeProfile.name
+                                    val id = app.localDb.saveMemory("preference", memKey, memVal, profileId = pid)
                                     if (id < 0) memError = "Blocked: secret/password/OTP data cannot be saved as memory."
                                     else {
                                         memError = null; memKey = ""; memVal = ""
-                                        KrishnaRuntimeState.setMemories(app.localDb.getMemories())
+                                        KrishnaRuntimeState.setMemories(app.localDb.getMemories(profileId = pid))
                                     }
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Save Memory") }
@@ -890,7 +925,7 @@ private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
                                 }
                                 IconButton(onClick = {
                                     app.localDb.deleteMemory(m.id)
-                                    KrishnaRuntimeState.setMemories(app.localDb.getMemories())
+                                    KrishnaRuntimeState.setMemories(app.localDb.getMemories(profileId = activeProfile.name))
                                 }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
                             }
                         }
@@ -898,7 +933,7 @@ private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
                 }
                 1 -> {
                     item {
-                        SectionCard("Create Note") {
+                        SectionCard("Create Note (${activeProfile.label})") {
                             OutlinedTextField(noteTitle, { noteTitle = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(noteBody, { noteBody = it }, label = { Text("Note body") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
                             Button(onClick = {
@@ -918,7 +953,7 @@ private fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
                                 }
                                 IconButton(onClick = {
                                     app.localDb.deleteNote(n.id)
-                                    KrishnaRuntimeState.setNotes(app.localDb.getNotes())
+                                    KrishnaRuntimeState.setNotes(app.localDb.getNotes(profileId = activeProfile.name))
                                 }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = KrishnaCoral, modifier = Modifier.size(16.dp)) }
                             }
                         }

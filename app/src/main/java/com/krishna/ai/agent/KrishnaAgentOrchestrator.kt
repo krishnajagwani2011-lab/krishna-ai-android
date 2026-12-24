@@ -19,6 +19,7 @@ import com.krishna.ai.core.SecurityPolicy
 import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
 import com.krishna.ai.desktop.DesktopAgentClient
+import com.krishna.ai.device.DeviceIntelligenceEngine
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
 import com.krishna.ai.mummy.FamilyMood
@@ -44,6 +45,7 @@ class KrishnaAgentOrchestrator(
     private val settings: SecureSettingsStore,
     private val localDb: KrishnaLocalDb,
     private val healthMonitor: DeviceHealthMonitor,
+    private val deviceIntel: DeviceIntelligenceEngine,
     private val appCleaner: BackgroundAppCleaner,
     private val desktopClient: DesktopAgentClient,
     private val providerSelector: () -> AiProvider,
@@ -51,6 +53,8 @@ class KrishnaAgentOrchestrator(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
+
+    private fun currentProfileId(): String = settings.activeFamilyMood.name
 
     fun submitCommand(
         rawCommand: String,
@@ -79,7 +83,11 @@ class KrishnaAgentOrchestrator(
         settings.activeFamilyMood = mood
         KrishnaRuntimeState.setActiveFamilyMood(mood)
         voiceEngine.preferredVoiceGender = mood.voicePref
-        KrishnaRuntimeState.addLog("MOOD", "Switched persona to ${mood.label}", LogLevel.OK)
+        val pid = mood.name
+        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
+        KrishnaRuntimeState.setMemories(localDb.getMemories(profileId = pid))
+        KrishnaRuntimeState.setNotes(localDb.getNotes(profileId = pid))
+        KrishnaRuntimeState.addLog("PROFILE", "Switched isolated profile to ${mood.label}", LogLevel.OK)
         if (speakGreeting) {
             speakIfEnabled(mood.greeting)
         } else {
@@ -112,8 +120,8 @@ class KrishnaAgentOrchestrator(
         )
         val msg = FamilyMoodEngine.pickMessage(mood, topic, settings.mummyStrictnessLevel, unfinished, settings.mummyLastPrompt)
         settings.mummyLastPrompt = msg
-        localDb.addChatMessage("assistant", msg, AiMode.PRODUCTIVITY)
-        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
+        localDb.addChatMessage("assistant", msg, AiMode.PRODUCTIVITY, profileId = mood.name)
+        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = mood.name))
         KrishnaRuntimeState.addLog(mood.label.uppercase(), msg, LogLevel.INFO)
         voiceEngine.preferredVoiceGender = mood.voicePref
         speakIfEnabled(msg)
@@ -122,7 +130,7 @@ class KrishnaAgentOrchestrator(
     fun triggerMummyCheckIn() = triggerFamilyCheckIn(settings.activeFamilyMood)
 
     fun summarizeConversation() {
-        val msgs = localDb.getChatMessages(30)
+        val msgs = localDb.getChatMessages(30, profileId = currentProfileId())
         if (msgs.isEmpty()) {
             speakIfEnabled("Summarize karne ke liye abhi koi conversation nahi hai.")
             return
@@ -241,8 +249,9 @@ class KrishnaAgentOrchestrator(
     }
 
     fun createNote(title: String, body: String): String {
-        localDb.addNote(title, body)
-        KrishnaRuntimeState.setNotes(localDb.getNotes())
+        val pid = currentProfileId()
+        localDb.addNote(title, body, profileId = pid)
+        KrishnaRuntimeState.setNotes(localDb.getNotes(profileId = pid))
         return "NOTE_SAVED:$title"
     }
 
@@ -263,8 +272,9 @@ class KrishnaAgentOrchestrator(
     ) {
         val effectiveMode = if (settings.autoDetectMode) SecurityPolicy.detectAiMode(command) else settings.activeAiMode
         KrishnaRuntimeState.setActiveMode(effectiveMode)
-        localDb.addChatMessage("user", command, effectiveMode)
-        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
+        val pid = currentProfileId()
+        localDb.addChatMessage("user", command, effectiveMode, profileId = pid)
+        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
         KrishnaRuntimeState.addLog("VOICE", "[$source • ${effectiveMode.label}] \"$command\"")
 
         if (SecurityPolicy.isCommandBlocked(command)) {
@@ -292,7 +302,7 @@ class KrishnaAgentOrchestrator(
         }
 
         val installedSummary = buildInstalledAppsSummary()
-        val memoriesSummary = localDb.getMemories().take(12).joinToString("\n") { "- ${it.key}: ${it.value}" }
+        val memoriesSummary = localDb.getMemories(profileId = pid).take(12).joinToString("\n") { "- ${it.key}: ${it.value}" }
         val personality = buildString {
             append(settings.personalityHint)
             append("\n")
@@ -325,7 +335,7 @@ class KrishnaAgentOrchestrator(
                     health = health,
                     recentNotifications = KrishnaRuntimeState.notifications.value,
                     memoriesSummary = memoriesSummary,
-                    chatHistory = localDb.getChatMessages(8),
+                    chatHistory = localDb.getChatMessages(8, profileId = pid),
                     installedAppsSummary = installedSummary,
                     stepHistory = stepHistory,
                     imageBase64 = if (stepIndex == 1) imageBase64 else null,
@@ -438,18 +448,37 @@ class KrishnaAgentOrchestrator(
         }
         if (listOf("faltu app", "background app", "ram clean", "clean ram", "free ram", "phone boost", "unused app").any { lower.contains(it) }) {
             val msg = cleanBackgroundAppsNow()
-            localDb.addChatMessage("assistant", msg, mode)
-            KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
+            val pid = currentProfileId()
+            localDb.addChatMessage("assistant", msg, mode, profileId = pid)
+            KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
             return true
         }
 
-        // 2. Health check
-        if (listOf("health", "battery", "temperature", "temp", "storage", "sab thik", "phone check").any { lower.contains(it) } &&
+        // 2. Full Phone Intelligence Report / Battery / Storage / Slow / App Usage
+        if (listOf("health report", "phone report", "phone slow", "zyada use", "top apps", "usage", "health", "battery", "temperature", "temp", "storage", "sab thik", "phone check").any { lower.contains(it) } &&
             listOf("whatsapp", "youtube", "instagram", "play store", "chrome", "message", "video", "upload").none { lower.contains(it) }
         ) {
-            val snap = healthMonitor.capture().also { KrishnaRuntimeState.updateHealth(it) }
-            val msg = "Battery ${snap.batteryPercent}% (${if (snap.isCharging) "Charging" else "Battery"}), Temp ${"%.1f".format(snap.temperatureCelsius)}°C, RAM Free ${snap.ramFreeMb} MB, Storage Free ${"%.1f".format(snap.storageFreeGb)} GB, Network ${snap.networkStatus}."
+            val report = deviceIntel.generateReport()
+            KrishnaRuntimeState.updateHealth(healthMonitor.capture())
+            val msg = if (lower.contains("report") || lower.contains("slow") || lower.contains("zyada use") || lower.contains("usage") || lower.contains("top apps")) {
+                report.toReadableSummary()
+            } else {
+                FamilyMoodEngine.styleOfflineReply(
+                    settings.activeFamilyMood,
+                    "Battery ${report.battery.levelPercent}% (${if (report.battery.isCharging) "Charging" else "Battery"}), Temp ${"%.1f".format(report.battery.temperatureC)}°C, RAM Free ${report.ramFreeMb} MB, Storage Free ${"%.1f".format(report.storage.freeGb)} GB, Score ${report.overallScore}/100, Network ${report.network.connectionType}."
+                )
+            }
             finishTurn(command, source, "OK", msg, mode)
+            return true
+        }
+        if (lower.contains("bluetooth") && (lower.contains("open") || lower.contains("khol") || lower.contains("setting"))) {
+            openSettingsScreen("bluetooth")
+            finishTurn(command, source, "OK", "Bluetooth settings open kar di hai.", mode)
+            return true
+        }
+        if ((lower.contains("wi-fi") || lower.contains("wifi")) && (lower.contains("open") || lower.contains("khol") || lower.contains("setting"))) {
+            openSettingsScreen("wifi")
+            finishTurn(command, source, "OK", "Wi-Fi settings open kar di hai.", mode)
             return true
         }
 
@@ -563,9 +592,10 @@ class KrishnaAgentOrchestrator(
     }
 
     private fun finishTurn(command: String, source: String, status: String, reply: String, mode: AiMode, sourcesJson: String = "") {
-        localDb.addChatMessage("assistant", reply, mode, sourcesJson)
+        val pid = currentProfileId()
+        localDb.addChatMessage("assistant", reply, mode, sourcesJson, profileId = pid)
         localDb.addCommandHistory(command, source, status, reply)
-        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages())
+        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
         KrishnaRuntimeState.setCommandHistory(localDb.getCommandHistory())
         KrishnaRuntimeState.addLog(status, reply, when (status) { "OK" -> LogLevel.OK; "BLOCKED" -> LogLevel.BLOCK; else -> LogLevel.WARN })
         if (status != "BLOCKED" && status != "FAILED") KrishnaRuntimeState.setStatus(AgentStatus.IDLE)
@@ -680,8 +710,9 @@ class KrishnaAgentOrchestrator(
         AgentActionType.CREATE_NOTE -> createNote(step.targetText, step.textInput)
         AgentActionType.CREATE_REMINDER -> createReminder(step.targetText, step.textInput.toLongOrNull() ?: 60L)
         AgentActionType.SAVE_MEMORY -> {
-            val id = localDb.saveMemory("fact", step.targetText, step.textInput)
-            if (id < 0) "REFUSED_SENSITIVE_MEMORY" else { KrishnaRuntimeState.setMemories(localDb.getMemories()); "MEMORY_SAVED" }
+            val pid = currentProfileId()
+            val id = localDb.saveMemory("fact", step.targetText, step.textInput, profileId = pid)
+            if (id < 0) "REFUSED_SENSITIVE_MEMORY" else { KrishnaRuntimeState.setMemories(localDb.getMemories(profileId = pid)); "MEMORY_SAVED" }
         }
         AgentActionType.CLEAN_BACKGROUND_APPS -> cleanBackgroundAppsNow()
         AgentActionType.CLOSE_ACTIVE_APP -> {

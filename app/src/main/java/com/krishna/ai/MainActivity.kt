@@ -1,10 +1,12 @@
 package com.krishna.ai
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.krishna.ai.core.AgentStatus
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.LogLevel
+import com.krishna.ai.live.KrishnaScreenShareService
 import com.krishna.ai.services.GuardianWatchdogWorker
 import com.krishna.ai.services.KrishnaGuardianService
 import com.krishna.ai.services.KrishnaWakeWordService
@@ -30,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var app: KrishnaApp
     private var pendingVisionPrompt: String = "Is image ya screenshot mein kya hai? Error ho to explain karo aur fix batao."
+    private var pendingLiveWithCamera = false
 
     private val runtimePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -50,6 +54,29 @@ class MainActivity : ComponentActivity() {
         else {
             KrishnaRuntimeState.setError("Mic permission dena zaroori hai Sir voice command ke liye.")
             KrishnaRuntimeState.addLog("MIC", "Microphone permission denied", LogLevel.WARN)
+        }
+    }
+
+    private val livePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val micOk = results[Manifest.permission.RECORD_AUDIO] == true
+        val camOk = results[Manifest.permission.CAMERA] == true
+        if (micOk) {
+            app.liveSession.startVoiceSession(enableCamera = pendingLiveWithCamera && camOk)
+        } else {
+            KrishnaRuntimeState.setError("Live Mode ke liye Microphone permission zaroori hai.")
+        }
+    }
+
+    private val screenCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            KrishnaScreenShareService.start(this, result.resultCode, data)
+        } else {
+            KrishnaRuntimeState.setError("Screen sharing permission cancel kar di gayi.")
         }
     }
 
@@ -147,12 +174,39 @@ class MainActivity : ComponentActivity() {
                     onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
                     onSelectFamilyMood = { mood -> app.orchestrator.setFamilyMood(mood) },
                     onOpenAiStudio = { app.orchestrator.openAiStudioKeyPage() },
+                    onStartLiveVoice = { startLiveWithPermissions(withCamera = false) },
+                    onStartLiveCamera = { startLiveWithPermissions(withCamera = true) },
+                    onStartScreenShare = { requestScreenShareConsent() },
+                    onStopScreenShare = { KrishnaScreenShareService.stop(this) },
                     onPickImageForVision = { prompt -> pickImageForVision(prompt) },
                     onPickContactToDial = { requestContactDialPicker() },
                     onExportDataJson = { shareExportedJson() }
                 )
             }
         }
+    }
+
+    private fun startLiveWithPermissions(withCamera: Boolean) {
+        pendingLiveWithCamera = withCamera
+        val need = buildList {
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (withCamera && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.CAMERA)
+            }
+        }
+        if (need.isEmpty()) {
+            app.liveSession.startVoiceSession(enableCamera = withCamera)
+        } else {
+            livePermissionLauncher.launch(need.toTypedArray())
+        }
+    }
+
+    private fun requestScreenShareConsent() {
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        runCatching { screenCaptureLauncher.launch(mpm.createScreenCaptureIntent()) }
+            .onFailure { KrishnaRuntimeState.setError("Screen capture unavailable: ${it.message}") }
     }
 
     override fun onNewIntent(intent: Intent) {

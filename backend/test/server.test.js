@@ -103,3 +103,31 @@ test("POST /v1/search returns 501 honestly when search API key missing", async (
     assert.equal(res.status, 501);
   });
 });
+
+test("POST /v1/live-token enforces auth and mints constrained ephemeral token", async () => {
+  let calledUrl = "";
+  const mockFetch = async (url, init) => {
+    calledUrl = url;
+    assert.equal(init.headers["x-goog-api-key"], "srv-key");
+    const body = JSON.parse(init.body);
+    assert.equal(body.liveConnectConstraints.model, "models/gemini-3.8-live");
+    return new Response(JSON.stringify({ name: "auth_tokens/ephemeral-123" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  };
+  await withServer({ geminiApiKey: "srv-key", authToken: "tok", fetchImpl: mockFetch }, async (base) => {
+    const unauth = await fetch(`${base}/v1/live-token`, { method: "POST" });
+    assert.equal(unauth.status, 401);
+
+    const ok = await fetch(`${base}/v1/live-token`, {
+      method: "POST",
+      headers: { Authorization: "Bearer tok" }
+    });
+    assert.equal(ok.status, 200);
+    const data = await ok.json();
+    assert.equal(data.token, "auth_tokens/ephemeral-123");
+    assert.equal(data.model, "gemini-3.8-live");
+    assert.ok(calledUrl.includes("/v1beta/auth_tokens"));
+  });
+});
