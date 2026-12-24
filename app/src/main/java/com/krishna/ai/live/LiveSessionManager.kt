@@ -99,14 +99,26 @@ class LiveSessionManager(
                 return@launch
             }
 
-            val profile = settings.activeFamilyMood
-            val memories = localDb.getMemories(profileId = profile.name).take(10)
+            val activeTrait = com.krishna.ai.mummy.UnifiedBrainEngine.detectTrait(
+                command = "",
+                sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+                ignoredCheckIns = settings.ignoredCheckIns
+            )
+            KrishnaRuntimeState.setActiveTrait(activeTrait)
+            val memories = localDb.getMemories(profileId = com.krishna.ai.mummy.FamilyMood.JARVIS.name).take(10)
                 .joinToString("\n") { "- ${it.key}: ${it.value}" }
             val systemText = buildString {
-                append(FamilyMoodEngine.buildSystemPersonalityInstruction(profile, settings.mummyStrictnessLevel, settings.mummyStudyPriority))
+                append(
+                    com.krishna.ai.mummy.UnifiedBrainEngine.buildUnifiedSystemInstruction(
+                        assistantName = settings.assistantName,
+                        activeTrait = activeTrait,
+                        ignoredCheckIns = settings.ignoredCheckIns,
+                        studyPriority = settings.mummyStudyPriority
+                    )
+                )
                 append("\nLIVE MULTIMODAL MODE: Speak naturally and concisely in Hindi, English, or Hinglish matching the user.")
                 append("\nVisual frames (camera or screen) arrive at <= 1 FPS as JPEG images. Never invent details you cannot actually see.")
-                if (memories.isNotBlank()) append("\nUSER-APPROVED PROFILE MEMORIES:\n$memories")
+                if (memories.isNotBlank()) append("\nUSER-APPROVED MEMORIES:\n$memories")
             }
 
             val engine = LiveAudioEngine(
@@ -122,7 +134,7 @@ class LiveSessionManager(
                 onOpen = {
                     val setup = GeminiLiveProtocol.buildSetupMessage(
                         model = GeminiLiveProtocol.DEFAULT_LIVE_MODEL,
-                        voiceName = profile.liveVoiceName,
+                        voiceName = activeTrait.liveVoiceName,
                         systemInstruction = systemText
                     )
                     wsClient?.sendText(setup)
@@ -148,7 +160,7 @@ class LiveSessionManager(
                 _connState.value = LiveConnState.LIVE
                 startTimer()
                 if (enableCamera) activeSurfaceTexture?.let { startCamera(it) }
-                KrishnaRuntimeState.addLog("LIVE", "Gemini Live (${profile.label} • ${profile.liveVoiceName}) active", LogLevel.OK)
+                KrishnaRuntimeState.addLog("LIVE", "Gemini Live (${activeTrait.label} • ${activeTrait.liveVoiceName}) active", LogLevel.OK)
             }.onFailure { err ->
                 _errorText.value = err.message ?: "Could not start Live session."
                 stopSessionInternal(clearTranscript = false)
@@ -172,7 +184,7 @@ class LiveSessionManager(
                     _transcripts.update { (it + LiveTranscriptItem("You", ev.text)).takeLast(40) }
                 }
                 is LiveServerEvent.ModelTranscript -> {
-                    _transcripts.update { (it + LiveTranscriptItem(settings.activeFamilyMood.label, ev.text)).takeLast(40) }
+                    _transcripts.update { (it + LiveTranscriptItem(settings.assistantName, ev.text)).takeLast(40) }
                 }
                 LiveServerEvent.Interrupted -> {
                     audioEngine?.flushPlayback()

@@ -24,6 +24,18 @@ class KrishnaAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString().orEmpty()
         if (pkg.isNotBlank() && pkg != packageName) {
             KrishnaRuntimeState.setActivePackage(pkg)
+            if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                com.krishna.ai.automation.SchoolStealthManager.shouldBlock(this, pkg)
+            ) {
+                val settings = com.krishna.ai.data.SecureSettingsStore(this)
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                com.krishna.ai.automation.SchoolStealthManager.showLockOverlayBriefly(
+                    this,
+                    settings.assistantName,
+                    settings.stealthUnlockAtMs
+                )
+                KrishnaRuntimeState.addLog("STEALTH", "Blocked locked app: $pkg", LogLevel.WARN)
+            }
         }
     }
 

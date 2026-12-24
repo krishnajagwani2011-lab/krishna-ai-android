@@ -17,6 +17,8 @@ class BootReceiver : BroadcastReceiver() {
                 GuardianWatchdogWorker.schedule(context)
                 runCatching { KrishnaGuardianService.start(context) }
             }
+            runCatching { com.krishna.ai.automation.SchoolStealthManager.rescheduleOnBoot(context) }
+            runCatching { com.krishna.ai.automation.ScheduledActionScheduler.rescheduleAllOnBoot(context) }
         }
     }
 }

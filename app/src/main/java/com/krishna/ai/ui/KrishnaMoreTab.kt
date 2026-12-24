@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,7 +110,7 @@ fun MoreTab(
     onRequestRuntimePermissions: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
     onOpenAiStudio: () -> Unit,
     onPickContactToDial: () -> Unit,
     onExportDataJson: () -> Unit,
@@ -137,10 +138,10 @@ fun MoreTab(
         when (section) {
             0 -> MemoryTab(app = app, onExportDataJson = onExportDataJson)
             1 -> PhoneHealthSection(app = app)
-            2 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onPickContactToDial)
+            2 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onToggleOverlay, onPickContactToDial)
             3 -> SmartHomeSection(app)
             4 -> DesktopAndCodingSection(app, onOpenCodingChat)
-            5 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onSelectFamilyMood, onOpenAiStudio)
+            5 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onOpenAiStudio)
             6 -> AboutAndLogsSection(app)
         }
     }
@@ -164,10 +165,10 @@ private fun PhoneHealthSection(app: KrishnaApp) {
                     ) { Text("Scan Now", fontSize = 12.sp) }
                     OutlinedButton(
                         onClick = {
-                            val pid = app.settings.activeFamilyMood.name
+                            val pid = FamilyMood.JARVIS.name
                             app.localDb.addNote("Phone Health (${report.overallScore}/100)", report.toReadableSummary(), profileId = pid)
                             KrishnaRuntimeState.setNotes(app.localDb.getNotes(profileId = pid))
-                            savedMsg = "Saved locally to ${app.settings.activeFamilyMood.label} Notes."
+                            savedMsg = "Saved locally to ${app.settings.assistantName} Notes."
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("Save Report", fontSize = 12.sp) }
@@ -205,6 +206,7 @@ private fun SetupSection(
     app: KrishnaApp,
     onRequestRuntimePermissions: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
     onPickContactToDial: () -> Unit
 ) {
     val context = LocalContext.current
@@ -213,6 +215,7 @@ private fun SetupSection(
     val notifListenerConnected by KrishnaRuntimeState.notificationAccessConnected.collectAsState()
     val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
     val wakeRunning by KrishnaRuntimeState.wakeWordRunning.collectAsState()
+    val overlayRunning by KrishnaRuntimeState.overlayRunning.collectAsState()
     var resumeTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
@@ -234,25 +237,58 @@ private fun SetupSection(
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         } else true
     }
+    val overlayOk = remember(resumeTick) {
+        com.krishna.ai.device.HyperOsHelper.canDrawOverlays(context)
+    }
+    val usageOk = remember(resumeTick) {
+        app.deviceIntel.usageAnalyzer.hasUsageAccess()
+    }
     val batteryUnrestricted = remember(resumeTick) {
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
     val notifAccessReal = remember(resumeTick, notifListenerConnected) {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
+    val isXiaomi = remember { com.krishna.ai.device.HyperOsHelper.isXiaomiFamily() }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SectionCard("Permissions (Requested Only When Needed)") {
-                PermissionRow("Mic / Camera / Notifications", micOk && camOk && notifOk) { onRequestRuntimePermissions() }
-                PermissionRow("Accessibility (Screen Control / Close Active)", accessConnected) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            SectionCard("Redmi 14C / HyperOS Setup Wizard") {
+                Text(
+                    if (isXiaomi) "Xiaomi / Redmi / HyperOS detected — neeche ke steps complete karein taaki background kill na ho."
+                    else "Optional permissions step-by-step enable karein — koi permission na ho to bhi app crash nahi hoga.",
+                    color = KrishnaMuted,
+                    fontSize = 11.sp
+                )
+                PermissionRow("1. Mic / Camera / Notifications", micOk && camOk && notifOk) { onRequestRuntimePermissions() }
+                PermissionRow("2. Display Over Other Apps (Floating Orb)", overlayOk) {
+                    com.krishna.ai.device.HyperOsHelper.openOverlayPermission(context)
                 }
-                PermissionRow("Notification Listener (Read Alerts w/ OTP Redact)", notifAccessReal) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                PermissionRow("3. Accessibility (Screen Summary / Close Active)", accessConnected) {
+                    com.krishna.ai.device.HyperOsHelper.openAccessibilitySettings(context)
                 }
-                PermissionRow("Battery Unrestricted (24/7 Stability)", batteryUnrestricted) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                PermissionRow("4. Notification Listener (OTP-Redacted Alerts)", notifAccessReal) {
+                    com.krishna.ai.device.HyperOsHelper.openNotificationListenerSettings(context)
+                }
+                PermissionRow("5. Usage Access (Screen Time & Top Apps)", usageOk) {
+                    com.krishna.ai.device.HyperOsHelper.openUsageAccess(context)
+                }
+                PermissionRow("6. Battery Bypass ('No Restrictions')", batteryUnrestricted) {
+                    com.krishna.ai.device.HyperOsHelper.openBatteryNoRestrictions(context)
+                }
+                Button(
+                    onClick = { com.krishna.ai.device.HyperOsHelper.openAutostartSettings(context) },
+                    colors = ButtonDefaults.buttonColors(containerColor = KrishnaAmber, contentColor = Color(0xFF03141C)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("7. Open Xiaomi / HyperOS Autostart Settings", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { com.krishna.ai.device.HyperOsHelper.openAppInfo(context) },
+                    border = BorderStroke(1.dp, KrishnaBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("App Info (⋮ → Allow Restricted Settings)", color = KrishnaText, fontSize = 11.sp)
                 }
                 OutlinedButton(onClick = onPickContactToDial, border = BorderStroke(1.dp, KrishnaBorder), modifier = Modifier.fillMaxWidth()) {
                     Text("Pick Contact → Open Dial Screen (Safe)", color = KrishnaText, fontSize = 12.sp)
@@ -260,10 +296,16 @@ private fun SetupSection(
             }
         }
         item {
-            SectionCard("24/7 Guardian & Voice Activation") {
+            SectionCard("Floating Orb & 24/7 Guardian") {
+                ToggleRow(
+                    title = "Floating Overlay Orb (Speak / Explain Screen / Live)",
+                    subtitle = if (overlayRunning) "Active over other apps" else if (overlayOk) "Tap to show floating bubble" else "Grant step 2 ('Display over other apps') first",
+                    checked = overlayRunning,
+                    onCheckedChange = onToggleOverlay
+                )
                 ToggleRow(
                     title = "24/7 Guardian + 15-min Watchdog",
-                    subtitle = if (guardianRunning) "LIVE — monitoring battery, heat, RAM & storage" else "Paused",
+                    subtitle = if (guardianRunning) "LIVE — monitoring battery, heat, RAM & storage (bounded WakeLock)" else "Paused",
                     checked = guardianRunning,
                     onCheckedChange = { on ->
                         app.settings.guardianEnabled = on
@@ -278,12 +320,12 @@ private fun SetupSection(
                 )
                 ToggleRow(
                     title = "Hands-Free \"Hey ${app.settings.customWakeWord}\" Mode",
-                    subtitle = "Persistent mic notification shown (higher battery). Or say \"Hey Google, open KRISHNA AI\" for 0% standby drain.",
+                    subtitle = "Persistent mic notification shown (higher battery). Or say \"Hey Google, open ${app.settings.assistantName}\".",
                     checked = wakeRunning,
                     onCheckedChange = onToggleWakeWord
                 )
                 Text(
-                    "Android 13–16 sideload tip: App Info → ⋮ → Allow restricted settings (if Accessibility toggle is greyed out).",
+                    "HyperOS tip: Recents screen mein app ko long-press karke 🔒 Lock icon dabao. Phone completely switched OFF hone par koi Android app background mein nahi chalta.",
                     color = KrishnaAmber,
                     fontSize = 11.sp
                 )
@@ -296,52 +338,50 @@ private fun SetupSection(
 @Composable
 private fun FamilyMoodSettingsCard(
     app: KrishnaApp,
-    onToggleMummyMode: (Boolean) -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit
+    onToggleMummyMode: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
+    val activeTrait by KrishnaRuntimeState.activeTrait.collectAsState()
     var enabled by remember { mutableStateOf(app.settings.mummyModeEnabled) }
-    var level by remember { mutableStateOf(app.settings.mummyStrictnessLevel) }
     var intervalMins by remember { mutableStateOf(app.settings.mummyReminderMinutes) }
     var sleepOn by remember { mutableStateOf(app.settings.mummySleepReminders) }
     var sleepHour by remember { mutableIntStateOf(app.settings.mummySleepHour) }
     var quietEnd by remember { mutableIntStateOf(app.settings.mummyQuietEndHour) }
     var waterOn by remember { mutableStateOf(app.settings.mummyWaterReminders) }
     var studyOn by remember { mutableStateOf(app.settings.mummyStudyPriority) }
+    var snoozedCount by remember { mutableIntStateOf(app.settings.ignoredCheckIns) }
 
-    SectionCard("Family Mood & Proactive Check-Ins") {
-        Text("Same KRISHNA AI brain — switch persona anytime right from Core/Chat or voice (e.g. \"Papa mode on\", \"Sister ban jao\").", color = KrishnaMuted, fontSize = 11.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FamilyMood.entries.forEach { mood ->
-                FilterChip(
-                    selected = activeMood == mood,
-                    onClick = { onSelectFamilyMood(mood) },
-                    label = { Text(mood.label, fontSize = 11.sp) }
-                )
-            }
-        }
-        Text(activeMood.shortDesc, color = KrishnaMuted, fontSize = 11.sp)
+    SectionCard("Unified Brain Check-Ins (Auto-Blended)") {
+        Text(
+            "One single brain (${app.settings.assistantName}) — no manual mode buttons. Automatically blends Dost (default), Mummy Care (food/water/sleep/study), Papa Guide (goals/time/savings), and Sister Vibe (banter/tips). Currently leaning: ${activeTrait.label}.",
+            color = KrishnaMuted,
+            fontSize = 11.sp
+        )
         Button(
-            onClick = { app.orchestrator.triggerFamilyCheckIn(activeMood) },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(activeMood.accentHex), contentColor = Color(0xFF03141C)),
+            onClick = {
+                app.orchestrator.triggerUnifiedCheckIn()
+                snoozedCount = 0
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(activeTrait.accentHex), contentColor = Color(0xFF03141C)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("${activeMood.label} Check-In Abhi Lo 💬", fontWeight = FontWeight.Bold)
+            Text("Check-In Abhi Lo 💬", fontWeight = FontWeight.Bold)
         }
-        Text("Intensity / Strictness Level", color = KrishnaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MummyStrictnessLevel.entries.forEach { lvl ->
-                FilterChip(
-                    selected = level == lvl,
-                    onClick = { level = lvl; app.settings.mummyStrictnessLevel = lvl },
-                    label = { Text("${lvl.level}. ${lvl.label.removeSuffix(" Mummy")}", fontSize = 11.sp) }
-                )
+        if (snoozedCount > 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Snoozed check-ins: $snoozedCount (Mummy Care firmer)", color = KrishnaAmber, fontSize = 11.sp)
+                TextButton(onClick = { snoozedCount = 0; app.settings.ignoredCheckIns = 0 }) {
+                    Text("Reset", fontSize = 11.sp)
+                }
             }
         }
         ToggleRow(
             title = "Proactive WorkManager Check-Ins",
-            subtitle = if (enabled) "Every ${intervalMins}m in ${activeMood.label} mood (quiet hours respected)" else "Paused anytime",
+            subtitle = if (enabled) "Every ${intervalMins}m with Done / Snooze buttons (quiet hours respected)" else "Paused anytime",
             checked = enabled,
             onCheckedChange = { enabled = it; onToggleMummyMode(it) }
         )
@@ -364,7 +404,7 @@ private fun FamilyMoodSettingsCard(
         ToggleRow("Water Reminders", "Hydration breaks", waterOn) {
             waterOn = it; app.settings.mummyWaterReminders = it
         }
-        ToggleRow("Sleep Reminders", "Bedtime warning around ${sleepHour}:00 (Wake ${quietEnd}:00)", sleepOn) {
+        ToggleRow("Sleep Reminders", "Bedtime check-in around ${sleepHour}:00 (Wake ${quietEnd}:00)", sleepOn) {
             sleepOn = it; app.settings.mummySleepReminders = it
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -389,6 +429,88 @@ private fun FamilyMoodSettingsCard(
         }
         Text(
             "Respectful & honest: never insults/shames and does NOT secretly spy on other apps.",
+            color = KrishnaMuted,
+            fontSize = 10.sp
+        )
+    }
+}
+
+@Composable
+private fun StealthAndScheduledCard(app: KrishnaApp) {
+    val context = LocalContext.current
+    val stealthActive by KrishnaRuntimeState.stealthActive.collectAsState()
+    val stealthCount by KrishnaRuntimeState.stealthLockedCount.collectAsState()
+    val stealthUnlockAt by KrishnaRuntimeState.stealthUnlockAtMs.collectAsState()
+    val scheduled by KrishnaRuntimeState.scheduledActions.collectAsState()
+    var allowAutoSms by remember { mutableStateOf(app.settings.allowAutoScheduledSms) }
+    var allowAutoCall by remember { mutableStateOf(app.settings.allowAutoScheduledCall) }
+
+    SectionCard("School Stealth Lock & Scheduled Actions") {
+        Text(
+            if (stealthActive) {
+                val until = stealthUnlockAt?.let { com.krishna.ai.automation.DynamicTimeParser.formatTime(it) } ?: "Manual ('unhide apps')"
+                "School Stealth ACTIVE — $stealthCount app(s) locked until $until."
+            } else {
+                "Say e.g. \"Instagram aur Free Fire hide kar do 2 baje tak\" (dynamic apps & time — zero hardcoding)."
+            },
+            color = if (stealthActive) KrishnaCoral else KrishnaMuted,
+            fontSize = 11.sp
+        )
+        if (stealthActive) {
+            Button(
+                onClick = { com.krishna.ai.automation.SchoolStealthManager.deactivate(context, notify = false) },
+                colors = ButtonDefaults.buttonColors(containerColor = KrishnaEmerald, contentColor = Color(0xFF03141C)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Unlock All Apps Now", fontWeight = FontWeight.Bold)
+            }
+        }
+        ToggleRow(
+            title = "Pre-Confirmed Auto-SMS (Optional, Off by Default)",
+            subtitle = "If SEND_SMS granted, sends exact scheduled SMS at alarm time; otherwise posts 1-tap Send notification.",
+            checked = allowAutoSms,
+            onCheckedChange = { allowAutoSms = it; app.settings.allowAutoScheduledSms = it }
+        )
+        ToggleRow(
+            title = "Pre-Confirmed Auto-Call (Optional, Off by Default)",
+            subtitle = "If CALL_PHONE granted, places exact scheduled call; WhatsApp ALWAYS opens pre-filled chat for manual Send tap.",
+            checked = allowAutoCall,
+            onCheckedChange = { allowAutoCall = it; app.settings.allowAutoScheduledCall = it }
+        )
+        if (scheduled.isEmpty()) {
+            Text("No scheduled SMS/Call/WhatsApp actions yet.", color = KrishnaMuted, fontSize = 11.sp)
+        } else {
+            scheduled.take(6).forEach { entry ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${entry.actionType.label} → ${entry.recipientName} (${entry.status})",
+                            color = KrishnaText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${com.krishna.ai.automation.DynamicTimeParser.formatTime(entry.triggerAtMs)}${if (entry.messageBody.isNotBlank()) " • ${entry.messageBody}" else ""}",
+                            color = KrishnaMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+                    TextButton(onClick = {
+                        com.krishna.ai.automation.ScheduledActionScheduler.cancel(context, entry.id)
+                        app.localDb.deleteScheduledAction(entry.id)
+                        KrishnaRuntimeState.setScheduledActions(app.localDb.getScheduledActions())
+                    }) {
+                        Text("Delete", color = KrishnaCoral, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        Text(
+            "Note: Locked apps cannot include Settings, Phone/Emergency Dialer, Launcher, or UPI/banking apps. Scheduled WhatsApp opens official api.whatsapp.com/send with your draft — it never blindly auto-taps Send behind a locked screen.",
             color = KrishnaMuted,
             fontSize = 10.sp
         )
@@ -744,7 +866,6 @@ private fun SettingsSection(
     app: KrishnaApp,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit
 ) {
     var provider by remember { mutableStateOf(app.settings.aiProviderType) }
@@ -886,7 +1007,10 @@ private fun SettingsSection(
             }
         }
         item {
-            FamilyMoodSettingsCard(app, onToggleMummyMode, onSelectFamilyMood)
+            FamilyMoodSettingsCard(app, onToggleMummyMode)
+        }
+        item {
+            StealthAndScheduledCard(app)
         }
         item {
             SectionCard("Safety Mode & Customization") {

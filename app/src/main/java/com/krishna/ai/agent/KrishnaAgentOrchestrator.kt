@@ -109,25 +109,58 @@ class KrishnaAgentOrchestrator(
         return msg
     }
 
-    fun triggerFamilyCheckIn(moodOverride: FamilyMood? = null) {
-        val mood = moodOverride ?: settings.activeFamilyMood
+    fun triggerUnifiedCheckIn() {
         val unfinished = localDb.getReminders().count { it.status == "SCHEDULED" }
-        val topic = FamilyMoodEngine.suggestTopicForCurrentTime(
+        val (trait, msg) = com.krishna.ai.mummy.UnifiedBrainEngine.pickProactiveMessage(
             sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+            ignoredCheckIns = settings.ignoredCheckIns,
+            unfinishedTaskCount = unfinished,
             waterEnabled = settings.mummyWaterReminders,
             studyPriority = settings.mummyStudyPriority,
-            unfinishedTaskCount = unfinished
+            lastMessage = settings.mummyLastPrompt
         )
-        val msg = FamilyMoodEngine.pickMessage(mood, topic, settings.mummyStrictnessLevel, unfinished, settings.mummyLastPrompt)
         settings.mummyLastPrompt = msg
-        localDb.addChatMessage("assistant", msg, AiMode.PRODUCTIVITY, profileId = mood.name)
-        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = mood.name))
-        KrishnaRuntimeState.addLog(mood.label.uppercase(), msg, LogLevel.INFO)
-        voiceEngine.preferredVoiceGender = mood.voicePref
+        settings.ignoredCheckIns = 0
+        KrishnaRuntimeState.setActiveTrait(trait)
+        val pid = currentProfileId()
+        localDb.addChatMessage("assistant", msg, AiMode.PRODUCTIVITY, profileId = pid)
+        KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
+        KrishnaRuntimeState.addLog(trait.label.uppercase(), msg, LogLevel.INFO)
+        voiceEngine.preferredVoiceGender = trait.voicePref
         speakIfEnabled(msg)
     }
 
-    fun triggerMummyCheckIn() = triggerFamilyCheckIn(settings.activeFamilyMood)
+    fun triggerFamilyCheckIn(moodOverride: FamilyMood? = null) = triggerUnifiedCheckIn()
+
+    fun triggerMummyCheckIn() = triggerUnifiedCheckIn()
+
+    fun openMessageDraft(draft: ParsedMessageDraft): String {
+        val safeText = if (draft.messageBody.isNotBlank()) draft.messageBody else "Hi ${draft.recipient}"
+        return if (draft.channel == "sms") {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
+                putExtra("sms_body", safeText)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(intent)
+                "DRAFT_SMS_READY"
+            }.getOrElse { "SMS_UNAVAILABLE" }
+        } else {
+            val waIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage("com.whatsapp")
+                putExtra(Intent.EXTRA_TEXT, safeText)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(waIntent)
+                "DRAFT_WHATSAPP_READY"
+            }.getOrElse {
+                openPlayStore("WhatsApp")
+                "WHATSAPP_MISSING_PLAYSTORE"
+            }
+        }
+    }
 
     fun summarizeConversation() {
         val msgs = localDb.getChatMessages(30, profileId = currentProfileId())
@@ -301,15 +334,24 @@ class KrishnaAgentOrchestrator(
             return
         }
 
+        val activeTrait = com.krishna.ai.mummy.UnifiedBrainEngine.detectTrait(
+            command = command,
+            sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+            ignoredCheckIns = settings.ignoredCheckIns
+        )
+        KrishnaRuntimeState.setActiveTrait(activeTrait)
+        voiceEngine.preferredVoiceGender = activeTrait.voicePref
+
         val installedSummary = buildInstalledAppsSummary()
         val memoriesSummary = localDb.getMemories(profileId = pid).take(12).joinToString("\n") { "- ${it.key}: ${it.value}" }
         val personality = buildString {
             append(settings.personalityHint)
             append("\n")
             append(
-                FamilyMoodEngine.buildSystemPersonalityInstruction(
-                    mood = settings.activeFamilyMood,
-                    level = settings.mummyStrictnessLevel,
+                com.krishna.ai.mummy.UnifiedBrainEngine.buildUnifiedSystemInstruction(
+                    assistantName = settings.assistantName,
+                    activeTrait = activeTrait,
+                    ignoredCheckIns = settings.ignoredCheckIns,
                     studyPriority = settings.mummyStudyPriority
                 )
             )
@@ -408,29 +450,130 @@ class KrishnaAgentOrchestrator(
 
     private fun tryLocalCommand(command: String, source: String, mode: AiMode): Boolean {
         val lower = command.lowercase().trim()
+        val trait = com.krishna.ai.mummy.UnifiedBrainEngine.detectTrait(
+            command = command,
+            sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+            ignoredCheckIns = settings.ignoredCheckIns
+        )
+        KrishnaRuntimeState.setActiveTrait(trait)
+        voiceEngine.preferredVoiceGender = trait.voicePref
 
-        // -1. Instant mood switching (JARVIS / Mummy / Papa / Sister / Brother)
-        FamilyMoodEngine.detectMoodSwitch(command)?.let { newMood ->
-            setFamilyMood(newMood, speakGreeting = false)
-            finishTurn(command, source, "OK", "${newMood.label} mood active! ${newMood.greeting}", mode)
+        // -1. Explain unified single-brain personality if user asks to switch modes
+        if (FamilyMoodEngine.detectMoodSwitch(command) != null) {
+            val msg = "Ab koi alag manual mode buttons nahi hain — ek hi Unified Brain (${settings.assistantName}) time aur situation ke hisaab se Mummy, Papa, Sister aur Dost traits ko automatically blend karta hai! Abhi main \"${trait.label}\" vibe mein hoon."
+            finishTurn(command, source, "OK", msg, mode)
             return true
         }
 
-        // -0.5. Friendly offline greeting matching active mood
+        // -0.5. Friendly offline greeting matching unified single brain & time of day
         if (lower in setOf("hi", "hello", "hey", "namaste", "kaise ho", "kya hal hai", "kya haal hai", "good morning", "good night")) {
             val reply = if (lower.contains("good night") || lower.contains("so raha")) {
-                FamilyMoodEngine.pickMessage(settings.activeFamilyMood, MummyTopic.SLEEP, settings.mummyStrictnessLevel)
+                com.krishna.ai.mummy.MummyModeEngine.pickMessage(MummyTopic.SLEEP, settings.mummyStrictnessLevel)
             } else {
-                FamilyMoodEngine.buildOfflineGreeting(settings.activeFamilyMood)
+                com.krishna.ai.mummy.UnifiedBrainEngine.buildUnifiedGreeting(
+                    assistantName = settings.assistantName,
+                    ignoredCheckIns = settings.ignoredCheckIns
+                )
             }
             finishTurn(command, source, "OK", reply, mode)
+            return true
+        }
+
+        // -0.35. Dynamic School Stealth / Voice App-Hide & Lock Mode (zero hardcoded apps/times)
+        com.krishna.ai.automation.StealthCommandParser.parse(command)?.let { stealth ->
+            if (stealth.isUnlock) {
+                com.krishna.ai.automation.SchoolStealthManager.deactivate(context, notify = false)
+                finishTurn(command, source, "OK", "Welcome back! School Stealth OFF kar diya — sab apps unlock ho gaye.", mode)
+                return true
+            }
+            val resolvedPkgs = stealth.appNames.mapNotNull { resolvePackageName(it) }.toSet()
+            if (resolvedPkgs.isEmpty()) {
+                finishTurn(command, source, "FAILED", "Lock karne ke liye app name clear nahi mila (e.g. \"Instagram aur Free Fire hide kar do 2 baje tak\").", mode)
+                return true
+            }
+            val locked = com.krishna.ai.automation.SchoolStealthManager.activate(context, resolvedPkgs, stealth.unlockAtMs)
+            val accessTip = if (KrishnaAccessibilityService.instance == null) " (Note: Enforcement ke liye Setup Wizard mein Accessibility ON karein.)" else ""
+            val msg = "Done! ${locked.size} app(s) School Stealth Mode mein lock kar diye (${stealth.timeLabel}).$accessTip"
+            finishTurn(command, source, "OK", msg, mode)
+            return true
+        }
+
+        // -0.30. Dynamic Scheduled Actions (SMS, Call & WhatsApp via exact AlarmManager + SQLite)
+        com.krishna.ai.automation.DynamicScheduleParser.parse(command)?.let { sched ->
+            val resolvedPhone = com.krishna.ai.automation.ScheduledActionScheduler.resolveContactPhone(context, sched.recipientName)
+            val id = localDb.addScheduledAction(
+                actionType = sched.actionType,
+                recipientName = sched.recipientName,
+                phoneNumber = resolvedPhone,
+                messageBody = sched.messageBody,
+                triggerAtMs = sched.triggerAtMs
+            )
+            val entry = localDb.getScheduledActions().firstOrNull { it.id == id }
+            if (entry != null) {
+                com.krishna.ai.automation.ScheduledActionScheduler.schedule(context, entry)
+                KrishnaRuntimeState.setScheduledActions(localDb.getScheduledActions())
+            }
+            val phoneNote = if (resolvedPhone.isNotBlank()) " ($resolvedPhone)" else " (number not found — grant Contacts or edit in Setup)"
+            val bodyNote = if (sched.messageBody.isNotBlank()) ": \"${sched.messageBody}\"" else ""
+            val safetyNote = when (sched.actionType) {
+                com.krishna.ai.automation.ScheduledActionType.SMS ->
+                    if (settings.allowAutoScheduledSms) " (Auto-SMS ON)" else " (trigger par 1-tap Send notification aayega)"
+                com.krishna.ai.automation.ScheduledActionType.CALL ->
+                    if (settings.allowAutoScheduledCall) " (Auto-Call ON)" else " (trigger par 1-tap Call notification aayega)"
+                com.krishna.ai.automation.ScheduledActionType.WHATSAPP ->
+                    " (trigger par pre-filled WhatsApp open notification aayega; Send aap tap karein)"
+            }
+            finishTurn(
+                command, source, "OK",
+                "Done! ${sched.actionType.label} schedule ho gaya: ${sched.recipientName}$phoneNote @ ${sched.timeLabel}$bodyNote.$safetyNote",
+                mode
+            )
+            return true
+        }
+
+        // -0.25. Safe WhatsApp / SMS message draft (never silently auto-sends)
+        MessageDraftParser.parse(command)?.let { draft ->
+            val res = openMessageDraft(draft)
+            val msg = when (res) {
+                "DRAFT_WHATSAPP_READY" -> "WhatsApp par ${draft.recipient} ke liye message draft ready kar diya hai! Contact select karke Send button aap confirm karein (safety ke liye silent auto-send off hai)."
+                "DRAFT_SMS_READY" -> "SMS draft ready kar diya hai (${draft.recipient}). Review karke aap Send tap karein."
+                "WHATSAPP_MISSING_PLAYSTORE" -> "WhatsApp installed nahi mila — Play Store khol diya hai."
+                else -> "Message app open nahi ho paya ($res)."
+            }
+            finishTurn(command, source, if (res.startsWith("DRAFT_")) "OK" else "FAILED", msg, mode)
+            return true
+        }
+
+        // -0.1. Alarm / Calendar / Screen Time / Notification Summary (read-only safe telemetry)
+        if (lower.contains("alarm") && !lower.contains("set alarm")) {
+            finishTurn(command, source, "OK", deviceIntel.readNextAlarmSummary(), mode)
+            return true
+        }
+        if (lower.contains("calendar") || lower.contains("aaj ka plan") || lower.contains("upcoming event")) {
+            finishTurn(command, source, "OK", deviceIntel.readUpcomingCalendarSummary(), mode)
+            return true
+        }
+        if (lower.contains("screen time") || lower.contains("kitni der phone") || lower.contains("usage time")) {
+            finishTurn(command, source, "OK", deviceIntel.readDailyScreenTimeSummary(), mode)
+            return true
+        }
+        if (lower.contains("notification") || lower.contains("kya message aaya") || lower.contains("notifications")) {
+            val notifs = KrishnaRuntimeState.notifications.value
+            val msg = if (notifs.isEmpty()) {
+                "Abhi koi recent notification captured nahi hai (Setup Wizard mein Notification Listener check karein)."
+            } else {
+                "Recent notifications (OTP redacted):\n" + notifs.take(5).joinToString("\n") {
+                    "• ${it.appLabel}: ${it.title} — ${it.text.take(80)}"
+                }
+            }
+            finishTurn(command, source, "OK", msg, mode)
             return true
         }
 
         // 0. Custom voice aliases from SQLite
         localDb.getVoiceAliases().firstOrNull { lower.contains(it.aliasPhrase) }?.let { alias ->
             val res = launchApp(alias.targetPackage)
-            val msg = if (res.startsWith("OPENED:")) "Ji Sir, ${alias.targetLabel} khol diya!" else "App open nahi hua ($res). Play Store check karein?"
+            val msg = if (res.startsWith("OPENED:")) "${alias.targetLabel} khol diya!" else "App open nahi hua ($res). Play Store check karein?"
             finishTurn(command, source, if (res.startsWith("OPENED:")) "OK" else "FAILED", msg, mode)
             return true
         }
@@ -439,9 +582,9 @@ class KrishnaAgentOrchestrator(
         if (listOf("active app band", "close active", "close app", "sab app band", "ye app band").any { lower.contains(it) }) {
             val res = appCleaner.closeActiveAndClean(KrishnaAccessibilityService.instance)
             val msg = if (res.closedActiveApp) {
-                "Ji Sir, active app se bahar aa gaya aur ${res.clearedAppsCount} background apps saaf kiye! Free RAM: ${res.freeRamAfterMb} MB."
+                "Active app se bahar aa gaya aur ${res.clearedAppsCount} background apps saaf kiye! Free RAM: ${res.freeRamAfterMb} MB."
             } else {
-                "Ji Sir, ${res.clearedAppsCount} idle background apps saaf kiye (Free RAM: ${res.freeRamAfterMb} MB). Active app band karne ke liye Accessibility ON karein."
+                "${res.clearedAppsCount} idle background apps saaf kiye (Free RAM: ${res.freeRamAfterMb} MB). Active app band karne ke liye Accessibility ON karein."
             }
             finishTurn(command, source, "OK", msg, mode)
             return true
@@ -463,10 +606,7 @@ class KrishnaAgentOrchestrator(
             val msg = if (lower.contains("report") || lower.contains("slow") || lower.contains("zyada use") || lower.contains("usage") || lower.contains("top apps")) {
                 report.toReadableSummary()
             } else {
-                FamilyMoodEngine.styleOfflineReply(
-                    settings.activeFamilyMood,
-                    "Battery ${report.battery.levelPercent}% (${if (report.battery.isCharging) "Charging" else "Battery"}), Temp ${"%.1f".format(report.battery.temperatureC)}°C, RAM Free ${report.ramFreeMb} MB, Storage Free ${"%.1f".format(report.storage.freeGb)} GB, Score ${report.overallScore}/100, Network ${report.network.connectionType}."
-                )
+                "Battery ${report.battery.levelPercent}% (${if (report.battery.isCharging) "Charging" else "Battery"}), Temp ${"%.1f".format(report.battery.temperatureC)}°C, RAM Free ${report.ramFreeMb} MB, Storage Free ${"%.1f".format(report.storage.freeGb)} GB, Score ${report.overallScore}/100, Network ${report.network.connectionType}."
             }
             finishTurn(command, source, "OK", msg, mode)
             return true
@@ -823,7 +963,7 @@ class KrishnaAgentOrchestrator(
         KrishnaRuntimeState.setReply(text)
         if (settings.voiceRepliesEnabled && !KrishnaRuntimeState.isMuted.value) {
             voiceEngine.speechRate = settings.speechRate
-            voiceEngine.preferredVoiceGender = settings.activeFamilyMood.voicePref
+            voiceEngine.preferredVoiceGender = KrishnaRuntimeState.activeTrait.value.voicePref
             voiceEngine.speak(text)
         }
     }

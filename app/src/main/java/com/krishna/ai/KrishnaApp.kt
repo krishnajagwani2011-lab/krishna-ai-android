@@ -84,9 +84,16 @@ class KrishnaApp : Application() {
             voiceEngine = voiceEngine
         )
 
+        val initialTrait = com.krishna.ai.mummy.UnifiedBrainEngine.detectTrait(
+            command = "",
+            sleepHour = if (settings.mummySleepReminders) settings.mummySleepHour else 99,
+            ignoredCheckIns = settings.ignoredCheckIns
+        )
+        settings.activeFamilyMood = com.krishna.ai.mummy.FamilyMood.JARVIS
         KrishnaRuntimeState.setAccentTheme(settings.accentTheme)
         KrishnaRuntimeState.setActiveMode(settings.activeAiMode)
-        KrishnaRuntimeState.setActiveFamilyMood(settings.activeFamilyMood)
+        KrishnaRuntimeState.setActiveFamilyMood(com.krishna.ai.mummy.FamilyMood.JARVIS)
+        KrishnaRuntimeState.setActiveTrait(initialTrait)
         KrishnaRuntimeState.setFavoritePackages(settings.favoritePackages)
         KrishnaRuntimeState.setPcConnectionStatus(
             if (settings.desktopAgentUrl.isNotBlank() && settings.desktopAgentToken.isNotBlank()) "PC: Paired"
@@ -106,7 +113,7 @@ class KrishnaApp : Application() {
     }
 
     fun refreshDbState() {
-        val pid = settings.activeFamilyMood.name
+        val pid = com.krishna.ai.mummy.FamilyMood.JARVIS.name
         runCatching {
             KrishnaRuntimeState.setChatMessages(localDb.getChatMessages(profileId = pid))
             KrishnaRuntimeState.setMemories(localDb.getMemories(profileId = pid))
@@ -114,6 +121,13 @@ class KrishnaApp : Application() {
             KrishnaRuntimeState.setReminders(localDb.getReminders())
             KrishnaRuntimeState.setVoiceAliases(localDb.getVoiceAliases())
             KrishnaRuntimeState.setCommandHistory(localDb.getCommandHistory())
+            KrishnaRuntimeState.setScheduledActions(localDb.getScheduledActions())
+            val unlock = settings.stealthUnlockAtMs.takeIf { it > 0L }
+            KrishnaRuntimeState.setStealthActive(
+                settings.stealthActive,
+                settings.stealthLockedPackages.size,
+                unlock
+            )
         }
     }
 

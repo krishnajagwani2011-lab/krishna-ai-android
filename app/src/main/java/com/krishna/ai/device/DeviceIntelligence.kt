@@ -308,4 +308,61 @@ class DeviceIntelligenceEngine(private val context: Context) {
             usage = usageAnalyzer.readTopApps24h()
         )
     }
+
+    fun readNextAlarmSummary(): String = runCatching {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+        val next = am?.nextAlarmClock ?: return "Abhi koi system alarm set nahi hai."
+        val fmt = java.text.SimpleDateFormat("EEE, hh:mm a", java.util.Locale.getDefault())
+        "Agla alarm: ${fmt.format(java.util.Date(next.triggerTime))}."
+    }.getOrElse { "Alarm info abhi readable nahi hai." }
+
+    fun readDailyScreenTimeSummary(): String {
+        val report = usageAnalyzer.readTopApps24h()
+        if (!report.permissionGranted) {
+            return "Daily screen time dekhne ke liye Setup Wizard mein Usage Access ON karein."
+        }
+        val totalMins = report.topApps24h.sumOf { it.foregroundMinutes }
+        val hrs = totalMins / 60L
+        val mins = totalMins % 60L
+        val topList = report.topApps24h.take(4).joinToString(", ") { "${it.label} (${it.foregroundMinutes}m)" }
+        val timeText = if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
+        return if (topList.isNotBlank()) {
+            "Last 24h screen time (top apps): ~$timeText. Top: $topList."
+        } else {
+            "Last 24h mein abhi koi significant app usage record nahi mila."
+        }
+    }
+
+    fun readUpcomingCalendarSummary(): String {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_CALENDAR
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            return "Calendar events padhne ke liye Calendar permission grant nahi hai (local reminders abhi bhi chalte hain)."
+        }
+        return runCatching {
+            val now = System.currentTimeMillis()
+            val end = now + 24L * 60 * 60 * 1000
+            val uriBuilder = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+            android.content.ContentUris.appendId(uriBuilder, now)
+            android.content.ContentUris.appendId(uriBuilder, end)
+            val projection = arrayOf(
+                android.provider.CalendarContract.Instances.TITLE,
+                android.provider.CalendarContract.Instances.BEGIN
+            )
+            val events = mutableListOf<String>()
+            val fmt = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
+            context.contentResolver.query(uriBuilder.build(), projection, null, null, "${android.provider.CalendarContract.Instances.BEGIN} ASC")?.use { c ->
+                while (c.moveToNext() && events.size < 5) {
+                    val title = c.getString(0)?.trim().orEmpty().ifEmpty { "(Untitled event)" }
+                    val begin = c.getLong(1)
+                    events += "${fmt.format(java.util.Date(begin))} — $title"
+                }
+            }
+            if (events.isEmpty()) "Agle 24 ghante mein koi calendar event nahi hai."
+            else "Upcoming events:\n" + events.joinToString("\n") { "• $it" }
+        }.getOrElse { "Calendar read nahi ho paya." }
+    }
 }
+

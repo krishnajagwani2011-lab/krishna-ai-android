@@ -103,6 +103,14 @@ class KrishnaGuardianService : Service() {
         scope.launch {
             val app = application as? KrishnaApp ?: return@launch
             while (isActive) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                val wakeLock = runCatching {
+                    pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "krishna:guardian_sweep")?.apply {
+                        setReferenceCounted(false)
+                        acquire(10_000L)
+                    }
+                }.getOrNull()
+                try {
                 val snap = healthMonitor.capture()
                 KrishnaRuntimeState.updateHealth(snap)
 
@@ -118,7 +126,7 @@ class KrishnaGuardianService : Service() {
                         now - lastHeatAlertMs > ALERT_COOLDOWN_MS
                     ) {
                         lastHeatAlertMs = now
-                        val msg = "Sir, alert! Phone ka temperature ${"%.1f".format(snap.temperatureCelsius)}°C ho gaya hai."
+                        val msg = "Alert! Phone ka temperature ${"%.1f".format(snap.temperatureCelsius)}°C ho gaya hai — thoda rest de do."
                         sendAlertNotification("Overheating Alert", msg)
                         KrishnaRuntimeState.addLog("HEAT", msg, LogLevel.WARN)
                         if (app.settings.voiceRepliesEnabled) app.voiceEngine.speak(msg)
@@ -127,7 +135,7 @@ class KrishnaGuardianService : Service() {
                         now - lastBatteryAlertMs > ALERT_COOLDOWN_MS
                     ) {
                         lastBatteryAlertMs = now
-                        val msg = "Sir, battery sirf ${snap.batteryPercent}% bachi hai. Please charger lagayein."
+                        val msg = "Battery sirf ${snap.batteryPercent}% bachi hai. Please charger laga do!"
                         sendAlertNotification("Low Battery Alert", msg)
                         KrishnaRuntimeState.addLog("BATTERY", msg, LogLevel.WARN)
                         if (app.settings.voiceRepliesEnabled) app.voiceEngine.speak(msg)
@@ -136,7 +144,7 @@ class KrishnaGuardianService : Service() {
                         now - lastStorageAlertMs > ALERT_COOLDOWN_MS * 3
                     ) {
                         lastStorageAlertMs = now
-                        val msg = "Sir, storage kam ho raha hai (${"%.1f".format(snap.storageFreeGb)} GB free)."
+                        val msg = "Storage kam ho raha hai (${"%.1f".format(snap.storageFreeGb)} GB free)."
                         sendAlertNotification("Low Storage Alert", msg)
                         KrishnaRuntimeState.addLog("STORAGE", msg, LogLevel.WARN)
                     }
@@ -149,11 +157,14 @@ class KrishnaGuardianService : Service() {
                     if (needClean && now - lastAutoCleanMs > ALERT_COOLDOWN_MS) {
                         lastAutoCleanMs = now
                         val res = app.appCleaner.cleanIdleBackgroundApps()
-                        val msg = "Sir, RAM/Temp ke kaaran ${res.clearedAppsCount} background apps saaf kiye. Free RAM: ${res.freeRamAfterMb} MB."
+                        val msg = "RAM/Temp ke kaaran ${res.clearedAppsCount} background apps saaf kiye. Free RAM: ${res.freeRamAfterMb} MB."
                         KrishnaRuntimeState.addLog("CLEAN", msg, LogLevel.OK)
                         sendAlertNotification("Auto RAM Cleanup", msg)
                         if (app.settings.voiceRepliesEnabled) app.voiceEngine.speak(msg)
                     }
+                }
+                } finally {
+                    runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 }
                 delay(POLL_INTERVAL_MS)
             }

@@ -161,6 +161,9 @@ class MainActivity : ComponentActivity() {
         if (app.settings.mummyModeEnabled) {
             MummyReminderWorker.schedule(this, app.settings.mummyReminderMinutes)
         }
+        if (app.settings.overlayEnabled && com.krishna.ai.device.HyperOsHelper.canDrawOverlays(this)) {
+            com.krishna.ai.services.KrishnaOverlayService.start(this)
+        }
 
         handleDeepLink(intent)
 
@@ -172,7 +175,7 @@ class MainActivity : ComponentActivity() {
                     onRequestRuntimePermissions = { requestCorePermissions() },
                     onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) },
                     onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
-                    onSelectFamilyMood = { mood -> app.orchestrator.setFamilyMood(mood) },
+                    onToggleOverlay = { enabled -> toggleOverlayOrb(enabled) },
                     onOpenAiStudio = { app.orchestrator.openAiStudioKeyPage() },
                     onStartLiveVoice = { startLiveWithPermissions(withCamera = false) },
                     onStartLiveCamera = { startLiveWithPermissions(withCamera = true) },
@@ -183,6 +186,20 @@ class MainActivity : ComponentActivity() {
                     onExportDataJson = { shareExportedJson() }
                 )
             }
+        }
+    }
+
+    private fun toggleOverlayOrb(enabled: Boolean) {
+        if (!enabled) {
+            app.settings.overlayEnabled = false
+            com.krishna.ai.services.KrishnaOverlayService.stop(this)
+            return
+        }
+        if (com.krishna.ai.device.HyperOsHelper.canDrawOverlays(this)) {
+            app.settings.overlayEnabled = true
+            com.krishna.ai.services.KrishnaOverlayService.start(this)
+        } else {
+            com.krishna.ai.device.HyperOsHelper.openOverlayPermission(this)
         }
     }
 
@@ -221,6 +238,7 @@ class MainActivity : ComponentActivity() {
             "voice" -> runCatching { startActivity(Intent(this, VoiceCommandActivity::class.java)) }
             "health" -> app.orchestrator.submitCommand("Phone check karo sab thik hai na?")
             "chrome" -> app.orchestrator.submitCommand("Chrome kholo")
+            "live" -> startLiveWithPermissions(withCamera = false)
             "guardian" -> {
                 app.settings.guardianEnabled = true
                 GuardianWatchdogWorker.schedule(this)
@@ -248,13 +266,13 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleMummyMode(enabled: Boolean) {
         app.settings.mummyModeEnabled = enabled
-        app.voiceEngine.preferredVoiceGender = app.settings.activeFamilyMood.voicePref
+        app.voiceEngine.preferredVoiceGender = KrishnaRuntimeState.activeTrait.value.voicePref
         if (enabled) {
             MummyReminderWorker.schedule(this, app.settings.mummyReminderMinutes)
-            KrishnaRuntimeState.addLog("REMIND", "Proactive ${app.settings.activeFamilyMood.label} check-ins ON", LogLevel.OK)
+            KrishnaRuntimeState.addLog("CHECKIN", "Unified proactive check-ins ON", LogLevel.OK)
         } else {
             MummyReminderWorker.cancel(this)
-            KrishnaRuntimeState.addLog("REMIND", "Proactive family check-ins paused", LogLevel.INFO)
+            KrishnaRuntimeState.addLog("CHECKIN", "Unified proactive check-ins paused", LogLevel.INFO)
         }
     }
 

@@ -176,6 +176,35 @@ class SecureSettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_MUMMY_STUDY, true)
         set(value) = prefs.edit().putBoolean(KEY_MUMMY_STUDY, value).apply()
 
+    var overlayEnabled: Boolean
+        get() = prefs.getBoolean(KEY_OVERLAY_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_OVERLAY_ENABLED, value).apply()
+
+    var ignoredCheckIns: Int
+        get() = prefs.getInt(KEY_IGNORED_CHECKINS, 0).coerceIn(0, 10)
+        set(value) = prefs.edit().putInt(KEY_IGNORED_CHECKINS, value.coerceIn(0, 10)).apply()
+
+    // ---- School Stealth Lock & Scheduled Actions ----
+    var stealthActive: Boolean
+        get() = prefs.getBoolean(KEY_STEALTH_ACTIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_STEALTH_ACTIVE, value).apply()
+
+    var stealthLockedPackages: Set<String>
+        get() = prefs.getStringSet(KEY_STEALTH_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_STEALTH_PACKAGES, value.toSet()).apply()
+
+    var stealthUnlockAtMs: Long
+        get() = prefs.getLong(KEY_STEALTH_UNLOCK_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_STEALTH_UNLOCK_AT, value).apply()
+
+    var allowAutoScheduledSms: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SCHED_SMS, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SCHED_SMS, value).apply()
+
+    var allowAutoScheduledCall: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SCHED_CALL, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SCHED_CALL, value).apply()
+
     var mummyLastPrompt: String
         get() = prefs.getString(KEY_MUMMY_LAST, "") ?: ""
         set(value) = prefs.edit().putString(KEY_MUMMY_LAST, value.take(250)).apply()
@@ -252,6 +281,13 @@ class SecureSettingsStore(context: Context) {
         private const val KEY_MUMMY_WATER = "mummy_water_reminders"
         private const val KEY_MUMMY_STUDY = "mummy_study_priority"
         private const val KEY_MUMMY_LAST = "mummy_last_prompt"
+        private const val KEY_OVERLAY_ENABLED = "overlay_orb_enabled"
+        private const val KEY_IGNORED_CHECKINS = "ignored_check_ins"
+        private const val KEY_STEALTH_ACTIVE = "stealth_active"
+        private const val KEY_STEALTH_PACKAGES = "stealth_locked_packages"
+        private const val KEY_STEALTH_UNLOCK_AT = "stealth_unlock_at_ms"
+        private const val KEY_AUTO_SCHED_SMS = "allow_auto_scheduled_sms"
+        private const val KEY_AUTO_SCHED_CALL = "allow_auto_scheduled_call"
         private const val KEY_HA_URL = "ha_url"
         private const val KEY_HA_TOKEN = "ha_token"
         private const val KEY_DESKTOP_URL = "desktop_agent_url"

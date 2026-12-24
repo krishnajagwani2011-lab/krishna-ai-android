@@ -131,7 +131,7 @@ fun KrishnaHudApp(
     onRequestRuntimePermissions: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
     onOpenAiStudio: () -> Unit,
     onStartLiveVoice: () -> Unit,
     onStartLiveCamera: () -> Unit,
@@ -197,6 +197,10 @@ fun KrishnaHudApp(
                         moreInitialSection = 0
                         selectedTab = 4
                     },
+                    onOpenSetupWizard = {
+                        moreInitialSection = 2
+                        selectedTab = 4
+                    },
                     onOpenAiSettings = {
                         moreInitialSection = 5
                         selectedTab = 4
@@ -210,12 +214,10 @@ fun KrishnaHudApp(
                         selectedTab = 4
                     },
                     onOpenLive = { selectedTab = 1 },
-                    onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio
                 )
                 1 -> LiveModeTab(
                     app = app,
-                    onSelectFamilyMood = onSelectFamilyMood,
                     onStartLiveVoice = onStartLiveVoice,
                     onStartLiveCamera = onStartLiveCamera,
                     onStartScreenShare = onStartScreenShare,
@@ -230,7 +232,6 @@ fun KrishnaHudApp(
                     app = app,
                     onMicClick = onRequestMicAndStartVoice,
                     onPickImage = onPickImageForVision,
-                    onSelectFamilyMood = onSelectFamilyMood,
                     onOpenAiStudio = onOpenAiStudio,
                     onOpenAiSettings = {
                         moreInitialSection = 5
@@ -244,7 +245,7 @@ fun KrishnaHudApp(
                     onRequestRuntimePermissions = onRequestRuntimePermissions,
                     onToggleWakeWord = onToggleWakeWord,
                     onToggleMummyMode = onToggleMummyMode,
-                    onSelectFamilyMood = onSelectFamilyMood,
+                    onToggleOverlay = onToggleOverlay,
                     onOpenAiStudio = onOpenAiStudio,
                     onPickContactToDial = onPickContactToDial,
                     onExportDataJson = onExportDataJson,
@@ -268,11 +269,11 @@ private fun CoreHomeTab(
     onOpenChat: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenAutomation: () -> Unit,
+    onOpenSetupWizard: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenDesktop: () -> Unit,
     onOpenPhoneHealth: () -> Unit,
     onOpenLive: () -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit
 ) {
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
@@ -280,14 +281,16 @@ private fun CoreHomeTab(
     val error by KrishnaRuntimeState.lastError.collectAsState()
     val health by KrishnaRuntimeState.health.collectAsState()
     val mode by KrishnaRuntimeState.activeMode.collectAsState()
-    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
+    val activeTrait by KrishnaRuntimeState.activeTrait.collectAsState()
+    val overlayRunning by KrishnaRuntimeState.overlayRunning.collectAsState()
+    val stealthActive by KrishnaRuntimeState.stealthActive.collectAsState()
+    val stealthCount by KrishnaRuntimeState.stealthLockedCount.collectAsState()
     val backendStatus by KrishnaRuntimeState.backendStatus.collectAsState()
     val pcConnStatus by KrishnaRuntimeState.pcConnectionStatus.collectAsState()
     val pcActiveTasks by KrishnaRuntimeState.pcActiveTasksCount.collectAsState()
     val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
     val isMuted by KrishnaRuntimeState.isMuted.collectAsState()
-    val basePrimary = MaterialTheme.colorScheme.primary
-    val primary = if (activeMood == FamilyMood.JARVIS) basePrimary else Color(activeMood.accentHex)
+    val primary = Color(activeTrait.accentHex)
     val secondary = MaterialTheme.colorScheme.secondary
     val needsAiKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
 
@@ -381,26 +384,20 @@ private fun CoreHomeTab(
 
         item {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FamilyMood.entries.forEach { mood ->
-                    FilterChip(
-                        selected = activeMood == mood,
-                        onClick = { onSelectFamilyMood(mood) },
-                        label = { Text(mood.label, fontSize = 11.sp, fontWeight = if (activeMood == mood) FontWeight.Bold else FontWeight.Normal) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                StatusBadge("Mode: ${mode.label}", primary)
+                StatusBadge("Unified Brain • Auto: ${activeTrait.label}", primary)
                 StatusBadge(if (guardianRunning) "24/7 Guardian ON" else "Guardian OFF", if (guardianRunning) KrishnaEmerald else KrishnaMuted)
+                Box(modifier = Modifier.clickable { onOpenSetupWizard() }) {
+                    StatusBadge(if (overlayRunning) "Floating Orb ON" else "HyperOS Setup", if (overlayRunning) KrishnaEmerald else KrishnaAmber)
+                }
+                if (stealthActive) {
+                    Box(modifier = Modifier.clickable { onOpenSetupWizard() }) {
+                        StatusBadge("Stealth Lock ($stealthCount)", KrishnaCoral)
+                    }
+                }
                 Box(modifier = Modifier.clickable { onOpenDesktop() }) {
                     val pcLabel = if (pcActiveTasks > 0) "$pcConnStatus ($pcActiveTasks)" else pcConnStatus
                     val pcCol = when {
@@ -416,9 +413,10 @@ private fun CoreHomeTab(
                 Box(modifier = Modifier.clickable { onOpenLive() }) {
                     StatusBadge("Live Voice/Cam/Screen", primary)
                 }
-                Box(modifier = Modifier.clickable { app.orchestrator.triggerFamilyCheckIn(activeMood) }) {
-                    StatusBadge("${activeMood.label} Check-In 💬", primary)
+                Box(modifier = Modifier.clickable { app.orchestrator.triggerUnifiedCheckIn() }) {
+                    StatusBadge("Check-In Abhi Lo 💬", primary)
                 }
+                StatusBadge("Task: ${mode.label}", KrishnaMuted)
             }
             if (needsAiKey) {
                 Spacer(Modifier.height(6.dp))
@@ -511,18 +509,17 @@ private fun ChatTab(
     app: KrishnaApp,
     onMicClick: () -> Unit,
     onPickImage: (String) -> Unit,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
     onOpenAiStudio: () -> Unit,
     onOpenAiSettings: () -> Unit
 ) {
     val messages by KrishnaRuntimeState.chatMessages.collectAsState()
     val activeMode by KrishnaRuntimeState.activeMode.collectAsState()
-    val activeMood by KrishnaRuntimeState.activeFamilyMood.collectAsState()
+    val activeTrait by KrishnaRuntimeState.activeTrait.collectAsState()
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
     var autoMode by remember { mutableStateOf(app.settings.autoDetectMode) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val primary = if (activeMood == FamilyMood.JARVIS) MaterialTheme.colorScheme.primary else Color(activeMood.accentHex)
+    val primary = Color(activeTrait.accentHex)
     val needsAiKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
 
     LaunchedEffect(messages.size) {
@@ -530,19 +527,13 @@ private fun ChatTab(
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FamilyMood.entries.forEach { mood ->
-                FilterChip(
-                    selected = activeMood == mood,
-                    onClick = { onSelectFamilyMood(mood) },
-                    label = { Text(mood.label, fontSize = 10.sp) }
-                )
-            }
-        }
-        Spacer(Modifier.height(2.dp))
+        Text(
+            "Unified Brain • Auto: ${activeTrait.label} (Dost / Mummy / Papa / Sister auto-blend)",
+            color = primary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -877,7 +868,7 @@ internal fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Memory (${activeProfile.label})", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Memory (${app.settings.assistantName})", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Row {
                 IconButton(onClick = onExportDataJson) {
                     Icon(Icons.Default.Download, contentDescription = "Export JSON", tint = MaterialTheme.colorScheme.primary)

@@ -95,6 +95,19 @@ class KrishnaLocalDb(context: Context) :
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS scheduled_actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_type TEXT NOT NULL,
+                recipient_name TEXT NOT NULL,
+                phone_number TEXT NOT NULL DEFAULT '',
+                message_body TEXT NOT NULL DEFAULT '',
+                trigger_at_ms INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'SCHEDULED'
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -102,6 +115,21 @@ class KrishnaLocalDb(context: Context) :
             runCatching { db.execSQL("ALTER TABLE chat_messages ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
             runCatching { db.execSQL("ALTER TABLE memories ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
             runCatching { db.execSQL("ALTER TABLE notes ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'JARVIS'") }
+        }
+        if (oldVersion < 3) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS scheduled_actions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_type TEXT NOT NULL,
+                    recipient_name TEXT NOT NULL,
+                    phone_number TEXT NOT NULL DEFAULT '',
+                    message_body TEXT NOT NULL DEFAULT '',
+                    trigger_at_ms INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'SCHEDULED'
+                )
+                """.trimIndent()
+            )
         }
     }
 
@@ -310,7 +338,59 @@ class KrishnaLocalDb(context: Context) :
             delete("reminders", null, null)
             delete("voice_aliases", null, null)
             delete("command_history", null, null)
+            delete("scheduled_actions", null, null)
         }
+    }
+
+    // ---- Scheduled Hands-Free Actions (SMS, Call, WhatsApp) ----
+    fun addScheduledAction(
+        actionType: com.krishna.ai.automation.ScheduledActionType,
+        recipientName: String,
+        phoneNumber: String,
+        messageBody: String,
+        triggerAtMs: Long
+    ): Long {
+        val cv = ContentValues().apply {
+            put("action_type", actionType.name)
+            put("recipient_name", recipientName.take(64))
+            put("phone_number", phoneNumber.filter { it.isDigit() || it == '+' }.take(20))
+            put("message_body", SecurityPolicy.redactOtpAndSecrets(messageBody).take(500))
+            put("trigger_at_ms", triggerAtMs)
+            put("status", "SCHEDULED")
+        }
+        return writableDatabase.insert("scheduled_actions", null, cv)
+    }
+
+    fun getScheduledActions(limit: Int = 50): List<com.krishna.ai.automation.ScheduledActionEntry> {
+        val list = mutableListOf<com.krishna.ai.automation.ScheduledActionEntry>()
+        readableDatabase.rawQuery(
+            "SELECT id, action_type, recipient_name, phone_number, message_body, trigger_at_ms, status FROM scheduled_actions ORDER BY trigger_at_ms ASC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val t = runCatching { com.krishna.ai.automation.ScheduledActionType.valueOf(c.getString(1)) }
+                    .getOrDefault(com.krishna.ai.automation.ScheduledActionType.SMS)
+                list += com.krishna.ai.automation.ScheduledActionEntry(
+                    id = c.getLong(0),
+                    actionType = t,
+                    recipientName = c.getString(2),
+                    phoneNumber = c.getString(3),
+                    messageBody = c.getString(4),
+                    triggerAtMs = c.getLong(5),
+                    status = c.getString(6)
+                )
+            }
+        }
+        return list
+    }
+
+    fun updateScheduledActionStatus(id: Long, status: String) {
+        val cv = ContentValues().apply { put("status", status) }
+        writableDatabase.update("scheduled_actions", cv, "id=?", arrayOf(id.toString()))
+    }
+
+    fun deleteScheduledAction(id: Long) {
+        writableDatabase.delete("scheduled_actions", "id=?", arrayOf(id.toString()))
     }
 
     fun exportAllAsJson(): String {
@@ -344,6 +424,6 @@ class KrishnaLocalDb(context: Context) :
 
     companion object {
         private const val DB_NAME = "krishna_ai_memory.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
     }
 }

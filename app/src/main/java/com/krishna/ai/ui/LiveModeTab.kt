@@ -71,7 +71,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.krishna.ai.KrishnaApp
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.live.LiveConnState
-import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.ui.theme.KrishnaAmber
 import com.krishna.ai.ui.theme.KrishnaBorder
 import com.krishna.ai.ui.theme.KrishnaCard
@@ -92,7 +91,6 @@ import com.krishna.ai.ui.theme.KrishnaText
 @Composable
 fun LiveModeTab(
     app: KrishnaApp,
-    onSelectFamilyMood: (FamilyMood) -> Unit,
     onStartLiveVoice: () -> Unit,
     onStartLiveCamera: () -> Unit,
     onStartScreenShare: () -> Unit,
@@ -110,10 +108,10 @@ fun LiveModeTab(
     val framesSent by live.framesSent.collectAsState()
     val errorText by live.errorText.collectAsState()
     val transcripts by live.transcripts.collectAsState()
-    val activeProfile by KrishnaRuntimeState.activeFamilyMood.collectAsState()
+    val activeTrait by KrishnaRuntimeState.activeTrait.collectAsState()
     var textFallback by remember { mutableStateOf("") }
 
-    val accent = Color(activeProfile.accentHex)
+    val accent = Color(activeTrait.accentHex)
     val needsKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
     val isLive = connState == LiveConnState.LIVE || connState == LiveConnState.SPEAKING
 
@@ -136,25 +134,19 @@ fun LiveModeTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("KRISHNA LIVE • ${connState.label}", color = if (isLive) KrishnaEmerald else accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("${app.settings.assistantName} LIVE • ${connState.label}", color = if (isLive) KrishnaEmerald else accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(formatDuration(elapsedSec), color = KrishnaMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
         item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                FamilyMood.entries.forEach { mood ->
-                    FilterChip(
-                        selected = activeProfile == mood,
-                        onClick = { onSelectFamilyMood(mood) },
-                        label = { Text(mood.label, fontSize = 10.sp) }
-                    )
-                }
-            }
-            Text("Voice: ${activeProfile.liveVoiceName} • Profile-isolated memory (${activeProfile.name})", color = KrishnaMuted, fontSize = 10.sp)
+            Text(
+                "Unified Brain • Auto: ${activeTrait.label} (${activeTrait.liveVoiceName})",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text("Blends Dost, Mummy, Papa & Sister automatically — no manual switching needed.", color = KrishnaMuted, fontSize = 10.sp)
         }
 
         if (needsKey) {

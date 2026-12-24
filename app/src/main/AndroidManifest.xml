@@ -9,6 +9,9 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <!-- Network & Voice/Media -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -25,9 +28,16 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
-    <!-- Optional contact search (requested strictly when user asks to search contacts by name) -->
+    <!-- Optional contact, calendar, SMS & call permissions (requested strictly at runtime when needed) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
 
     <!-- Optional Usage Access for real Phone Health top-app analytics (user toggles in Settings) -->
     <uses-permission
@@ -160,6 +170,11 @@
             android:foregroundServiceType="mediaProjection" />
 
         <service
+            android:name=".services.KrishnaOverlayService"
+            android:enabled="true"
+            android:exported="false" />
+
+        <service
             android:name=".services.KrishnaGuardianService"
             android:enabled="true"
             android:exported="false"
@@ -191,6 +206,21 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".services.CheckInActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".automation.StealthUnlockReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".automation.ScheduledActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name=".services.BootReceiver"

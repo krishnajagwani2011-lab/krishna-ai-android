@@ -16,6 +16,24 @@ object KrishnaRuntimeState {
     private val _activeFamilyMood = MutableStateFlow(com.krishna.ai.mummy.FamilyMood.JARVIS)
     val activeFamilyMood: StateFlow<com.krishna.ai.mummy.FamilyMood> = _activeFamilyMood.asStateFlow()
 
+    private val _activeTrait = MutableStateFlow(com.krishna.ai.mummy.UnifiedTrait.DOST)
+    val activeTrait: StateFlow<com.krishna.ai.mummy.UnifiedTrait> = _activeTrait.asStateFlow()
+
+    private val _overlayRunning = MutableStateFlow(false)
+    val overlayRunning: StateFlow<Boolean> = _overlayRunning.asStateFlow()
+
+    private val _stealthActive = MutableStateFlow(false)
+    val stealthActive: StateFlow<Boolean> = _stealthActive.asStateFlow()
+
+    private val _stealthLockedCount = MutableStateFlow(0)
+    val stealthLockedCount: StateFlow<Int> = _stealthLockedCount.asStateFlow()
+
+    private val _stealthUnlockAtMs = MutableStateFlow<Long?>(null)
+    val stealthUnlockAtMs: StateFlow<Long?> = _stealthUnlockAtMs.asStateFlow()
+
+    private val _scheduledActions = MutableStateFlow<List<com.krishna.ai.automation.ScheduledActionEntry>>(emptyList())
+    val scheduledActions: StateFlow<List<com.krishna.ai.automation.ScheduledActionEntry>> = _scheduledActions.asStateFlow()
+
     private val _lastReply = MutableStateFlow("How can I help you?")
     val lastReply: StateFlow<String> = _lastReply.asStateFlow()
 
@@ -94,6 +112,16 @@ object KrishnaRuntimeState {
     fun setStatus(status: AgentStatus) { _agentStatus.value = status }
     fun setActiveMode(mode: AiMode) { _activeMode.value = mode }
     fun setActiveFamilyMood(mood: com.krishna.ai.mummy.FamilyMood) { _activeFamilyMood.value = mood }
+    fun setActiveTrait(trait: com.krishna.ai.mummy.UnifiedTrait) { _activeTrait.value = trait }
+    fun setOverlayRunning(running: Boolean) { _overlayRunning.value = running }
+    fun setStealthActive(active: Boolean, lockedCount: Int, unlockAtMs: Long?) {
+        _stealthActive.value = active
+        _stealthLockedCount.value = lockedCount
+        _stealthUnlockAtMs.value = unlockAtMs
+    }
+    fun setScheduledActions(list: List<com.krishna.ai.automation.ScheduledActionEntry>) {
+        _scheduledActions.value = list
+    }
     fun setReply(reply: String) { _lastReply.value = reply }
     fun setError(error: String?) { _lastError.value = error }
     fun setMuted(muted: Boolean) { _isMuted.value = muted }
