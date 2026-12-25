@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -139,7 +140,9 @@ fun KrishnaHudApp(
     onStopScreenShare: () -> Unit,
     onPickImageForVision: (String) -> Unit,
     onPickContactToDial: () -> Unit,
-    onExportDataJson: () -> Unit
+    onExportDataJson: () -> Unit,
+    onSignOut: () -> Unit,
+    onSyncCloud: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var moreInitialSection by remember { mutableIntStateOf(0) }
@@ -214,7 +217,8 @@ fun KrishnaHudApp(
                         selectedTab = 4
                     },
                     onOpenLive = { selectedTab = 1 },
-                    onOpenAiStudio = onOpenAiStudio
+                    onOpenAiStudio = onOpenAiStudio,
+                    onSignOut = onSignOut
                 )
                 1 -> LiveModeTab(
                     app = app,
@@ -249,6 +253,8 @@ fun KrishnaHudApp(
                     onOpenAiStudio = onOpenAiStudio,
                     onPickContactToDial = onPickContactToDial,
                     onExportDataJson = onExportDataJson,
+                    onSignOut = onSignOut,
+                    onSyncCloud = onSyncCloud,
                     onOpenCodingChat = {
                         app.settings.activeAiMode = AiMode.CODING
                         app.settings.autoDetectMode = false
@@ -274,7 +280,8 @@ private fun CoreHomeTab(
     onOpenDesktop: () -> Unit,
     onOpenPhoneHealth: () -> Unit,
     onOpenLive: () -> Unit,
-    onOpenAiStudio: () -> Unit
+    onOpenAiStudio: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     val status by KrishnaRuntimeState.agentStatus.collectAsState()
     val reply by KrishnaRuntimeState.lastReply.collectAsState()
@@ -290,6 +297,7 @@ private fun CoreHomeTab(
     val pcActiveTasks by KrishnaRuntimeState.pcActiveTasksCount.collectAsState()
     val guardianRunning by KrishnaRuntimeState.guardianRunning.collectAsState()
     val isMuted by KrishnaRuntimeState.isMuted.collectAsState()
+    val session by app.authSync.session.collectAsState()
     val primary = Color(activeTrait.accentHex)
     val secondary = MaterialTheme.colorScheme.secondary
     val needsAiKey = app.settings.geminiApiKey.isBlank() && app.settings.backendUrl.isBlank()
@@ -307,8 +315,11 @@ private fun CoreHomeTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StatusBadge(backendStatus, if (backendStatus.contains("Error")) KrishnaCoral else KrishnaEmerald)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusBadge(backendStatus, if (backendStatus.contains("Error")) KrishnaCoral else KrishnaEmerald)
+                    session?.let { StatusBadge(it.firstName, primary) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     IconButton(onClick = {
                         val next = !isMuted
                         KrishnaRuntimeState.setMuted(next)
@@ -324,6 +335,13 @@ private fun CoreHomeTab(
                         IconButton(onClick = { app.orchestrator.emergencyStop() }) {
                             Icon(Icons.Default.Stop, contentDescription = "Stop", tint = KrishnaCoral)
                         }
+                    }
+                    IconButton(onClick = onSignOut) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Sign out",
+                            tint = KrishnaMuted
+                        )
                     }
                 }
             }

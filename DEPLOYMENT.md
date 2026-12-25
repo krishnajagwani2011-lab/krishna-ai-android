@@ -1,7 +1,7 @@
-# KRISHNA AI ULTRA v4.1 — Deployment, Redmi 14C / HyperOS, Android 16 Install & Play Store Guide
+# KRISHNA AI ULTRA v4.3 — Deployment, Redmi 14C / HyperOS, Android 16 Install & Play Store Guide
 
 ## 1. Fixing `"App not installed"` & HyperOS Background Kills
-Common causes and verified fixes built into v3.0.0–v4.1.0:
+Common causes and verified fixes built into v3.0.0–v4.3.0:
 1. **Unsigned APK uploaded earlier:** CI now uploads only **signed** `app-debug.apk` (with `v1+v2+v3` signatures) unless release secrets are configured.
 2. **Signature conflict:** Debug uses package ID `com.krishna.ai.debug`; Release uses `com.krishna.ai`. Uninstall any older test build signed by a different key before installing a release APK over it.
 3. **16 KB page alignment & modern metadata:** Built with `jniLibs.useLegacyPackaging = false`, `zipalign -p 4` verified (`zipalign -c -P 16 4`), optional `<uses-feature>` for camera/mic/telephony, and explicit `data_extraction_rules.xml` / `backup_rules.xml`.
@@ -12,12 +12,22 @@ Common causes and verified fixes built into v3.0.0–v4.1.0:
    - **Redmi 14C / Xiaomi HyperOS:** Open **More → Setup** wizard to allow **Display over other apps**, **Battery → No restrictions**, **Autostart**, and lock the app in Recents (`🔒`).
    - After installing, if Accessibility is greyed out: **App Info → ⋮ (top right) → Allow restricted settings**.
 
-## 2. Cloud Backend Gateway (`backend/`)
-Keeps Gemini API keys strictly server-side (never inside the APK or GitHub repo). Includes **`POST /v1/live-token`** for short-lived (`uses: 1`) **Gemini Live (`models/gemini-3.8-live`)** ephemeral tokens.
-- Tests: `node --test backend/test/server.test.js`
-- Deploy: see [backend/README.md](backend/README.md) (Cloud Run free tier has monthly quotas, not unlimited usage; billing budgets and `BACKEND_AUTH_TOKEN` are strongly recommended).
+## 2. Firebase Auth + Firestore Enterprise (`krishna-ai-db`)
+- **Project:** `resonant-filament-p3zd3` (Google Cloud Starter Tier, region `asia-east1`)
+- **Database:** `krishna-ai-db` (`firestore.rules` owner-only rules deployed via `gcloud alpha firebase security-rules release`)
+- **Android Auth:** Official `play-services-auth` using `app/google-services.json` (both `com.krishna.ai` and `com.krishna.ai.debug` SHA-1/SHA-256 registered). Note: Firebase client keys in `google-services.json` identify the client app and are protected by `firestore.rules` (owner-only), not secret server keys.
 
-## 3. Optional Paired Desktop Agent (`desktop-agent/`)
+## 3. Cloud Backend Options (`backend/` & `max-jarvis-api/`)
+Keeps Gemini/Groq/OpenRouter API keys strictly server-side (never inside the APK or GitHub repo).
+- **FastAPI 3-Tier Free Backup (`max-jarvis-api/`):** Primary `GEMINI_API_KEY` (`gemini-3.6-flash`) → `GROQ_API_KEY` (`llama-3.3-70b-versatile`) → `OPENROUTER_API_KEY` (`meta-llama/llama-3.3-70b-instruct:free`), accepts saved `memories[]` in `POST /ask`, optional Bearer `MAX_API_TOKEN`. *(Source ready; not auto-deployed to Cloud Run.)*
+- **Node.js 22 Gateway (`backend/`):** Includes `POST /v1/live-token` for short-lived **Gemini Live (`models/gemini-3.8-live`)** ephemeral tokens.
+  - Tests: `node --test backend/test/server.test.js`
+  - Deploy: see [backend/README.md](backend/README.md) (billing budgets and `BACKEND_AUTH_TOKEN` recommended).
+
+## 4. Public Website (GitHub Pages)
+- Static site lives in [`docs/index.html`](docs/index.html) and publishes via GitHub Pages (`main` / `/docs`).
+
+## 5. Optional Paired Desktop Agent (`desktop-agent/`)
 - Runs on `127.0.0.1` only with mandatory `KRISHNA_PAIRING_TOKEN`, sandboxed `KRISHNA_APPROVED_ROOT`, and allowlisted read-only checks.
 - Tests: `python3 -m unittest discover -s desktop-agent -p "test_*.py" -v`
 - Setup: see [desktop-agent/README.md](desktop-agent/README.md).

@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -13,6 +14,23 @@ val keystoreProps = Properties().apply {
     }
 }
 
+val googleServicesFile = file("google-services.json")
+var fbProjectId = ""
+var fbApiKey = ""
+var fbWebClientId = ""
+if (googleServicesFile.exists()) {
+    @Suppress("UNCHECKED_CAST")
+    val parsed = JsonSlurper().parse(googleServicesFile) as Map<String, Any?>
+    val projInfo = parsed["project_info"] as? Map<String, Any?>
+    fbProjectId = projInfo?.get("project_id")?.toString().orEmpty()
+    val clients = parsed["client"] as? List<Map<String, Any?>>
+    val firstClient = clients?.firstOrNull()
+    val apiKeys = firstClient?.get("api_key") as? List<Map<String, Any?>>
+    fbApiKey = apiKeys?.firstOrNull()?.get("current_key")?.toString().orEmpty()
+    val oauthClients = firstClient?.get("oauth_client") as? List<Map<String, Any?>>
+    fbWebClientId = oauthClients?.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }?.get("client_id")?.toString().orEmpty()
+}
+
 android {
     namespace = "com.krishna.ai"
     compileSdk = 35
@@ -21,8 +39,13 @@ android {
         applicationId = "com.krishna.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "4.2.0"
+        versionCode = 9
+        versionName = "4.3.0"
+
+        resValue("string", "firebase_project_id", fbProjectId)
+        resValue("string", "firebase_database_id", "krishna-ai-db")
+        resValue("string", "firebase_api_key", fbApiKey)
+        resValue("string", "google_web_client_id", fbWebClientId)
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -113,6 +136,7 @@ dependencies {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
     }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

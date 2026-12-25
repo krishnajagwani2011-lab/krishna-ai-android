@@ -114,6 +114,8 @@ fun MoreTab(
     onOpenAiStudio: () -> Unit,
     onPickContactToDial: () -> Unit,
     onExportDataJson: () -> Unit,
+    onSignOut: () -> Unit,
+    onSyncCloud: () -> Unit,
     onOpenCodingChat: () -> Unit
 ) {
     var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0, 6)) }
@@ -141,7 +143,7 @@ fun MoreTab(
             2 -> SetupSection(app, onRequestRuntimePermissions, onToggleWakeWord, onToggleOverlay, onPickContactToDial)
             3 -> SmartHomeSection(app)
             4 -> DesktopAndCodingSection(app, onOpenCodingChat)
-            5 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onOpenAiStudio)
+            5 -> SettingsSection(app, onToggleWakeWord, onToggleMummyMode, onOpenAiStudio, onSignOut, onSyncCloud)
             6 -> AboutAndLogsSection(app)
         }
     }
@@ -866,8 +868,12 @@ private fun SettingsSection(
     app: KrishnaApp,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleMummyMode: (Boolean) -> Unit,
-    onOpenAiStudio: () -> Unit
+    onOpenAiStudio: () -> Unit,
+    onSignOut: () -> Unit,
+    onSyncCloud: () -> Unit
 ) {
+    val session by app.authSync.session.collectAsState()
+    val syncStatus by app.authSync.syncStatus.collectAsState()
     var provider by remember { mutableStateOf(app.settings.aiProviderType) }
     var apiKey by remember { mutableStateOf(app.settings.geminiApiKey) }
     var showKey by remember { mutableStateOf(false) }
@@ -889,6 +895,32 @@ private fun SettingsSection(
     val scope = rememberCoroutineScope()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            SectionCard("Google Account & Firestore Cloud Sync") {
+                Text(
+                    session?.let { "${it.displayName} (${it.email})" } ?: "Signed out",
+                    color = KrishnaText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Database: krishna-ai-db • $syncStatus",
+                    color = KrishnaMuted,
+                    fontSize = 11.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onSyncCloud,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Sync Now", fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        border = BorderStroke(1.dp, KrishnaCoral),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Sign Out", color = KrishnaCoral, fontSize = 12.sp) }
+                }
+            }
+        }
         item {
             SectionCard("Modular AI Provider (Zero Keys in APK)") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -931,7 +963,7 @@ private fun SettingsSection(
                     OutlinedTextField(
                         value = backendUrl,
                         onValueChange = { backendUrl = it },
-                        label = { Text("Backend Gateway URL (https://...)") },
+                        label = { Text("Backend / max-jarvis-api URL (https://...)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -943,6 +975,33 @@ private fun SettingsSection(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedButton(
+                        onClick = {
+                            app.settings.backendUrl = backendUrl
+                            app.settings.backendToken = backendToken
+                            testing = true
+                            testResult = null
+                            scope.launch {
+                                val health = KrishnaRuntimeState.health.value
+                                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                app.maxBrain.ask(
+                                    message = "Hi! Quick health check.",
+                                    battery = health.batteryPercent,
+                                    hour = hour,
+                                    userName = session?.firstName ?: "Krishna"
+                                ).onSuccess { res ->
+                                    testing = false
+                                    testResult = true to "FastAPI (${res.engine}): ${res.reply.take(160)}"
+                                    KrishnaRuntimeState.setBackendStatus("MAX API Online ✓")
+                                }.onFailure { err ->
+                                    testing = false
+                                    testResult = false to "FastAPI /ask failed: ${err.message}"
+                                }
+                            }
+                        },
+                        border = BorderStroke(1.dp, KrishnaBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Test FastAPI /ask (Gemini + Groq Backup)", fontSize = 11.sp) }
                 }
                 Text("Model", color = KrishnaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1100,6 +1159,22 @@ private fun AboutAndLogsSection(app: KrishnaApp) {
                 Text("Encrypted local key store: ${if (app.settings.usingEncryptedStorage) "AES-256 Active" else "Private fallback"}", color = KrishnaEmerald, fontSize = 11.sp)
                 Text(
                     "Hard-blocked for auto-tap: UPI, GPay, PhonePe, Paytm, banking apps, password managers, Play Billing checkout, and OTP fields. Zero hidden mic/camera recording.",
+                    color = KrishnaMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        item {
+            SectionCard("Realistic Solutions (Memory • Free API • Android Limits)") {
+                Text(
+                    "1. Persistent Server Memory: SQLite (offline) + Firebase Firestore (krishna-ai-db, owner-only Google Sign-In) syncs your memories & notes so tasks aren't forgotten across reinstalls/devices.\n" +
+                        "2. Free AI API Options (no hardcoded keys):\n" +
+                        "   • Offline Mode (₹0, zero key): Apps, Play Store, Chrome, YouTube, Maps, Volume, Stealth Lock, Scheduled SMS/Call/WhatsApp, Health, Notes & Reminders.\n" +
+                        "   • Google AI Studio Free Tier (aistudio.google.com/apikey) — rate-limited free tier.\n" +
+                        "   • max-jarvis-api 3-tier backup: Gemini → Groq free tier (console.groq.com) → OpenRouter free models (openrouter.ai).\n" +
+                        "3. Android Security Filters (Honest Truth):\n" +
+                        "   • Android blocks unrestricted silent control, banking/OTP taps, hidden recording & bypassing lock screens — we respect those filters.\n" +
+                        "   • Full permitted automation works via More → Setup (HyperOS Autostart, Overlay, Accessibility, Notification Listener, Usage Access, Exact Alarms) + optional Windows PC Agent.",
                     color = KrishnaMuted,
                     fontSize = 11.sp
                 )

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KRISHNA AI ULTRA — Personal Android &amp; PC AI Assistant</title>
+  <meta name="description" content="Voice-first Android + Windows PC personal AI assistant with 3D particle orb, Google Sign-In, Firestore cloud memory, Gemini Live, and 3-tier free API fallback." />
+  <style>
+    :root {
+      --bg: #05060a;
+      --surface: #0d121d;
+      --card: #111827;
+      --border: #1e2a3f;
+      --cyan: #00e5ff;
+      --blue: #00b0ff;
+      --purple: #7c4dff;
+      --emerald: #00e676;
+      --amber: #f59e0b;
+      --text: #eef6ff;
+      --muted: #93a4bd;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 50% -10%, rgba(0, 229, 255, 0.12), transparent 52%), var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; padding-bottom: 18px;
+      border-bottom: 1px solid rgba(30, 42, 63, 0.7);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 1.5px; color: var(--cyan); font-size: 1.05rem; }
+    .dot { width: 10px; height: 10px; border-radius: 99px; background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
+    nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.9rem; }
+    nav a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    nav a:hover { color: var(--cyan); }
+    .hero {
+      display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 28px; align-items: center;
+      padding: 46px 0 38px;
+    }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; text-align: center; } }
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3.2rem); line-height: 1.12; font-weight: 900;
+      background: linear-gradient(120deg, #ffffff 10%, var(--cyan) 60%, var(--emerald) 100%);
+      -webkit-background-clip: text; color: transparent; margin-bottom: 14px;
+    }
+    .lead { color: var(--muted); font-size: 1.05rem; margin-bottom: 22px; max-width: 58ch; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    @media (max-width: 820px) { .cta-row { justify-content: center; } .lead { margin-inline: auto; } }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 12px;
+      font-weight: 700; text-decoration: none; font-size: 0.95rem; transition: transform 0.15s, opacity 0.15s;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-primary { background: var(--cyan); color: #03141c; box-shadow: 0 0 24px rgba(0, 229, 255, 0.25); }
+    .btn-ghost { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+    .orb-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+    canvas { width: 290px; height: 290px; max-width: 100%; cursor: pointer; }
+    .orb-status {
+      font-size: 0.85rem; letter-spacing: 0.8px; padding: 5px 12px; border-radius: 99px;
+      border: 1px solid var(--border); background: rgba(13, 18, 29, 0.9); color: var(--cyan);
+    }
+    .state-pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .pill {
+      padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 0.78rem; cursor: pointer;
+    }
+    .pill.active { border-color: var(--cyan); color: var(--text); }
+    section { margin-top: 44px; }
+    h2 { font-size: 1.55rem; margin-bottom: 14px; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .card h3 { font-size: 1rem; color: var(--cyan); }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+    .qa-card {
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(10, 15, 25, 0.96));
+      border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 12px;
+    }
+    .qa-q { color: var(--amber); font-weight: 700; font-size: 1rem; margin-bottom: 6px; }
+    .qa-a { color: var(--text); font-size: 0.92rem; }
+    .badge {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.4px;
+      padding: 3px 9px; border-radius: 99px; margin-bottom: 10px;
+      background: rgba(0, 230, 118, 0.12); color: var(--emerald); border: 1px solid rgba(0, 230, 118, 0.35);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(0, 229, 255, 0.08); color: var(--cyan);
+      padding: 2px 6px; border-radius: 6px; font-size: 0.85em;
+    }
+    footer {
+      margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      color: var(--muted); font-size: 0.84rem;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="dot"></span>KRISHNA AI ULTRA <span style="color:var(--muted);font-weight:500;">v4.3.0</span></div>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#answers">Reality Check</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/krishnajagwani2011-lab/krishna-ai-android" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div>
+          <span class="badge">ANDROID + WINDOWS PC • OPEN SOURCE REPO</span>
+          <h1>Voice-First Personal AI Assistant for Real Android Phones</h1>
+          <p class="lead">
+            Built with Kotlin &amp; Jetpack Compose (Material 3), a glowing 3D Fibonacci particle orb,
+            mandatory Google Sign-In with owner-only Firestore cloud memory, a 3-tier free API backup
+            server (<code>Gemini → Groq → OpenRouter</code>), and honest Android security guardrails.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://github.com/krishnajagwani2011-lab/krishna-ai-android/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
+            <a class="btn btn-ghost" href="https://github.com/krishnajagwani2011-lab/krishna-ai-android" target="_blank" rel="noopener">View Source on GitHub</a>
+            <a class="btn btn-ghost" href="https://github.com/krishnajagwani2011-lab/krishna-ai-android/actions" target="_blank" rel="noopener">CI APK Artifacts</a>
+          </div>
+        </div>
+        <div class="orb-box">
+          <canvas id="orb" width="320" height="320" aria-label="Interactive 3D KRISHNA AI Orb"></canvas>
+          <div id="orbLabel" class="orb-status">Tap orb or say Hey Krishna</div>
+          <div class="state-pills">
+            <button class="pill active" data-state="IDLE">Idle</button>
+            <button class="pill" data-state="LISTENING">Listening</button>
+            <button class="pill" data-state="THINKING">Thinking</button>
+            <button class="pill" data-state="EXECUTING">Executing</button>
+          </div>
+        </div>
+      </div>
+
+      <section id="features">
+        <h2>Key Capabilities</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Google Sign-In &amp; Cloud Memory</h3>
+            <p>Mandatory Google ID login gate backed by Firebase Auth and owner-only Firestore Enterprise (<code>krishna-ai-db</code>) so memories and notes persist across devices.</p>
+          </div>
+          <div class="card">
+            <h3>Unified 4-in-1 Persona</h3>
+            <p>One Hinglish AI brain that naturally blends Dost (default), Mummy Care (water/sleep/study), Papa Guide (goals/discipline), and Sister Vibe with zero manual mode clutter.</p>
+          </div>
+          <div class="card">
+            <h3>Gemini Live Voice, Cam &amp; Screen</h3>
+            <p>Real-time bidirectional voice + Camera2 vision + consented MediaProjection screen sharing (<code>gemini-3.8-live</code>), plus inline AI Studio key setup.</p>
+          </div>
+          <div class="card">
+            <h3>Dynamic Stealth &amp; Scheduled Actions</h3>
+            <p>Voice-controlled School Stealth app lock and scheduled SMS / Call / WhatsApp drafts using Room/SQLite DB v3, exact alarms, and Reboot recovery.</p>
+          </div>
+          <div class="card">
+            <h3>Voice Volume &amp; Phone Control</h3>
+            <p>Offline launch for all installed/sideloaded apps, Play Store, Chrome, YouTube songs, Maps, Calculator, Settings, RAM Cleaner, and <code>AudioManager</code> volume control.</p>
+          </div>
+          <div class="card">
+            <h3>HyperOS Survival &amp; PC Bridge</h3>
+            <p>7-step Redmi 14C / Xiaomi HyperOS setup wizard, floating overlay orb, and optional Windows companion agent (<code>desktop-agent/</code>) over an authenticated local bridge.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="answers">
+        <h2>3 Real-World Engineering Questions — Answered Honestly</h2>
+        <div class="qa-card">
+          <div class="qa-q">1. "AI ko apna server chahiye memory ke liye, warna task bhul jayega"</div>
+          <div class="qa-a">Solved with dual persistence: local <strong>SQLite DB v3</strong> (memories, notes, reminders, scheduled SMS/Call/WhatsApp survive reboots offline) + <strong>Firebase Firestore Enterprise</strong> (<code>krishna-ai-db</code>, private per-Google-account security rules) synced automatically. The optional FastAPI server (<code>max-jarvis-api/</code>) also injects saved <code>memories[]</code> directly into every <code>POST /ask</code> prompt.</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-q">2. "API free nahi hai, kaise laoge?"</div>
+          <div class="qa-a">Zero keys are hardcoded in the APK. You get three free-first layers: (a) <strong>₹0 Offline Mode</strong> handles apps, Play Store, Chrome, YouTube, Maps, Volume, Stealth Lock, Scheduled Actions, Phone Health, Notes &amp; Reminders with no API key; (b) <strong>Google AI Studio free tier</strong> (rate-limited); (c) <strong><code>max-jarvis-api/</code> 3-tier automatic fallback</strong>: Gemini (<code>gemini-3.6-flash</code>) → Groq free tier (<code>llama-3.3-70b-versatile</code>) → OpenRouter free models (<code>meta-llama/llama-3.3-70b-instruct:free</code>).</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-q">3. "Mobile mein full control hardly possible hai kyunki filters lage hote hain"</div>
+          <div class="qa-a">That's completely true. Android intentionally blocks silent banking/UPI taps, OTP reading, hidden background recording, and lock-screen bypass — and KRISHNA AI strictly respects those protections. All <em>permitted</em> automation runs cleanly through Intents, optional user-enabled Accessibility, MediaProjection consent, Notification Listener, Usage Access, and Exact Alarms, plus an optional Windows PC agent for coding tasks.</div>
+        </div>
+      </section>
+
+      <section id="download">
+        <h2>Install &amp; Quick Build</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Android APK (Android 8–16)</h3>
+            <p>Download the signed debug APK from GitHub Releases or GitHub Actions CI artifacts. Save to <strong>Files / Downloads</strong> first before tapping Install (avoid installing from Drive preview).</p>
+          </div>
+          <div class="card">
+            <h3>FastAPI 3-Tier Backend</h3>
+            <p>Deploy <code>max-jarvis-api/</code> with server-side env vars: <code>GEMINI_API_KEY</code>, <code>GROQ_API_KEY</code>, <code>OPENROUTER_API_KEY</code>, and optional <code>MAX_API_TOKEN</code>.</p>
+          </div>
+          <div class="card">
+            <h3>Local Build Command</h3>
+            <p><code>gradle testDebugUnitTest lintDebug assembleDebug --no-daemon</code><br />Verified with JDK 17, Gradle 8.8, Kotlin 2.0, 16 KB page alignment, and v1+v2+v3 APK signatures.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>KRISHNA AI ULTRA v4.3.0 • Safety hard-blocks UPI, banking, Play Billing &amp; OTP fields.</span>
+      <span><a href="https://github.com/krishnajagwani2011-lab/krishna-ai-android" target="_blank" rel="noopener">github.com/krishnajagwani2011-lab/krishna-ai-android</a></span>
+    </footer>
+  </div>
+
+  <script>
+    const STATES = {
+      IDLE: { color: [0, 229, 255], speed: 0.005, pulse: 0.04, label: "Tap orb or say Hey Krishna" },
+      LISTENING: { color: [0, 176, 255], speed: 0.011, pulse: 0.08, label: "listening..." },
+      THINKING: { color: [124, 77, 255], speed: 0.024, pulse: 0.10, label: "thinking..." },
+      EXECUTING: { color: [0, 230, 118], speed: 0.016, pulse: 0.06, label: "executing..." }
+    };
+    const ORDER = Object.keys(STATES);
+    let current = "IDLE";
+    const canvas = document.getElementById("orb");
+    const ctx = canvas.getContext("2d");
+    const labelEl = document.getElementById("orbLabel");
+    const pills = Array.from(document.querySelectorAll(".pill"));
+
+    function setState(name) {
+      current = name;
+      const st = STATES[name];
+      const [r, g, b] = st.color;
+      labelEl.textContent = st.label;
+      labelEl.style.color = `rgb(${r},${g},${b})`;
+      pills.forEach(p => p.classList.toggle("active", p.dataset.state === name));
+    }
+    pills.forEach(p => p.addEventListener("click", () => setState(p.dataset.state)));
+    canvas.addEventListener("click", () => {
+      setState(ORDER[(ORDER.indexOf(current) + 1) % ORDER.length]);
+    });
+
+    const N = 260;
+    const pts = [];
+    const gr = (1 + Math.sqrt(5)) / 2;
+    for (let i = 0; i < N; i++) {
+      const theta = 2 * Math.PI * i / gr;
+      const phi = Math.acos(1 - 2 * (i + 0.5) / N);
+      pts.push({ x: Math.sin(phi) * Math.cos(theta), y: Math.sin(phi) * Math.sin(theta), z: Math.cos(phi) });
+    }
+
+    let ay = 0, ax = 0, t = 0;
+    function frame() {
+      const st = STATES[current];
+      const [r, g, b] = st.color;
+      ay += st.speed;
+      ax += st.speed * 0.45;
+      t += 0.04;
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+      const rad = 104 * (1 + Math.sin(t) * st.pulse);
+      ctx.clearRect(0, 0, w, h);
+
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad * 1.45);
+      grad.addColorStop(0, `rgba(${r},${g},${b},0.28)`);
+      grad.addColorStop(0.55, `rgba(${r},${g},${b},0.06)`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      const cy1 = Math.cos(ay), sy1 = Math.sin(ay);
+      const cx1 = Math.cos(ax), sx1 = Math.sin(ax);
+      const projected = pts.map(p => {
+        const x1 = p.x * cy1 - p.z * sy1;
+        const z1 = p.x * sy1 + p.z * cy1;
+        const y2 = p.y * cx1 - z1 * sx1;
+        const z2 = p.y * sx1 + z1 * cx1;
+        return { x: cx + x1 * rad, y: cy + y2 * rad, z: z2 };
+      }).sort((a, b) => a.z - b.z);
+
+      for (const p of projected) {
+        const depth = (p.z + 1) * 0.5;
+        ctx.fillStyle = `rgba(${r},${g},${b},${0.16 + depth * 0.84})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.3 + depth * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>

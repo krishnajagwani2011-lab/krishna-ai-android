@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private owner-only profile for a signed-in KRISHNA AI user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "email": { "type": "string", "description": "Verified Google account email", "maxLength": 320 },
+        "displayName": { "type": "string", "description": "Display name", "maxLength": 120 },
+        "photoUrl": { "type": "string", "description": "Google profile photo URL", "maxLength": 2048 },
+        "assistantName": { "type": "string", "description": "Custom assistant display name", "maxLength": 60 },
+        "updatedAt": { "type": "string", "description": "Firestore timestamp of last update" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "UserMemory": {
+      "title": "User Memory",
+      "description": "User-approved non-secret AI memory synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
+        "category": { "type": "string", "description": "Memory category", "maxLength": 60 },
+        "key": { "type": "string", "description": "Memory key", "maxLength": 120 },
+        "value": { "type": "string", "description": "Memory value (no passwords/OTPs/keys)", "maxLength": 2000 },
+        "profileId": { "type": "string", "description": "Unified namespace", "maxLength": 40 },
+        "updatedAt": { "type": "string", "description": "Firestore timestamp of last update" }
+      },
+      "required": ["ownerId", "category", "key", "value", "profileId", "updatedAt"]
+    },
+    "UserNote": {
+      "title": "User Note",
+      "description": "Personal note or local phone health report synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
+        "title": { "type": "string", "description": "Note title", "maxLength": 200 },
+        "body": { "type": "string", "description": "Note body", "maxLength": 8000 },
+        "profileId": { "type": "string", "description": "Unified namespace", "maxLength": 40 },
+        "updatedAt": { "type": "string", "description": "Firestore timestamp of last update" }
+      },
+      "required": ["ownerId", "title", "body", "profileId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private owner-only user profile document"
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": "UserMemory",
+      "description": "Private user-approved AI memories"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": "UserNote",
+      "description": "Private user notes and health reports"
+    }
+  }
+}

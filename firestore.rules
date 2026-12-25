@@ -1,0 +1,213 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Database: krishna-ai-db (Firestore Enterprise, Firebase Auth Google Sign-In)
+// Security Posture: Strictly private per-user data. No public reads/writes, no admin roles.
+// Optional fields must be omitted when unset (not written as null).
+// Timestamps use Firestore timestamp type (not constrained to request.time to allow offline Android sync).
+// Note: Secret/OTP redaction for memory values and note bodies is enforced client-side by SecurityPolicy.
+//
+// Collection: /users/{userId}
+// Document ID: Firebase Auth UID ({userId})
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, must equal userId and request.auth.uid on create)
+//   - email: string (optional, immutable, <=320 chars, valid email, must match verified auth token email on create)
+//   - displayName: string (required, 1..120 chars)
+//   - photoUrl: string (optional, <=2048 chars, valid https:// or http:// URL)
+//   - assistantName: string (optional, 1..60 chars)
+//   - updatedAt: timestamp (required)
+//
+// Collection: /users/{userId}/memories/{memoryId}
+// Document ID: {memoryId}
+// Fields:
+//   - ownerId: string (required, immutable, 1..128 chars, must equal userId and request.auth.uid on create)
+//   - category: string (required, 1..60 chars)
+//   - key: string (required, 1..120 chars)
+//   - value: string (required, 1..2000 chars)
+//   - profileId: string (required, 1..40 chars)
+//   - updatedAt: timestamp (required)
+//
+// Collection: /users/{userId}/notes/{noteId}
+// Document ID: {noteId}
+// Fields:
+//   - ownerId: string (required, immutable, 1..128 chars, must equal userId and request.auth.uid on create)
+//   - title: string (required, 1..200 chars)
+//   - body: string (required, 0..8000 chars)
+//   - profileId: string (required, 1..40 chars)
+//   - updatedAt: timestamp (required)
+//
+// ===============================================================
+// Access Matrix
+// ===============================================================
+//
+// /users/{userId}:
+//   - get:    owner only (isOwner(userId))
+//   - list:   deny (private profiles, contains PII)
+//   - create: owner only (isOwner(userId)), uid == userId && uid == request.auth.uid,
+//             optional email bound to verified auth token email, isValidUserProfile
+//   - update: owner only (isOwner(userId)), existing uid == request.auth.uid,
+//             isValidUserProfile, immutable: uid, email
+//             (mutable: displayName, photoUrl, assistantName, updatedAt)
+//   - delete: owner only (isOwner(userId))
+//
+// /users/{userId}/memories/{memoryId}:
+//   - get:    owner only (isOwner(userId))
+//   - list:   owner only (isOwner(userId)) — supports where/orderBy/limit scoped to owner path
+//   - create: owner only (isOwner(userId)), ownerId == userId && ownerId == request.auth.uid,
+//             isValidUserMemory
+//   - update: owner only (isOwner(userId)), existing ownerId == request.auth.uid,
+//             isValidUserMemory, immutable: ownerId
+//             (mutable: category, key, value, profileId, updatedAt)
+//   - delete: owner only (isOwner(userId))
+//
+// /users/{userId}/notes/{noteId}:
+//   - get:    owner only (isOwner(userId))
+//   - list:   owner only (isOwner(userId)) — supports where/orderBy/limit scoped to owner path
+//   - create: owner only (isOwner(userId)), ownerId == userId && ownerId == request.auth.uid,
+//             isValidUserNote
+//   - update: owner only (isOwner(userId)), existing ownerId == request.auth.uid,
+//             isValidUserNote, immutable: ownerId
+//             (mutable: title, body, profileId, updatedAt)
+//   - delete: owner only (isOwner(userId))
+//
+// All other paths (/{document=**}):
+//   - read/write: deny
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------------
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() >= 1
+        && url.size() <= 2048
+        && (url.matches("^https://[^/\\s]\\S*$") || url.matches("^http://[^/\\s]\\S*$"));
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators (enforced on both create and update)
+    // ---------------------------------------------------------------
+
+    function isValidUserProfile(data) {
+      return data is map
+        && hasRequiredFields(data, ['uid', 'displayName', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'email', 'displayName', 'photoUrl', 'assistantName', 'updatedAt'])
+        && validString(data.uid, 1, 128)
+        && (!('email' in data) || isValidEmail(data.email))
+        && validString(data.displayName, 1, 120)
+        && (!('photoUrl' in data) || isValidUrl(data.photoUrl))
+        && (!('assistantName' in data) || validString(data.assistantName, 1, 60))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMemory(data) {
+      return data is map
+        && hasRequiredFields(data, ['ownerId', 'category', 'key', 'value', 'profileId', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'category', 'key', 'value', 'profileId', 'updatedAt'])
+        && validString(data.ownerId, 1, 128)
+        && validString(data.category, 1, 60)
+        && validString(data.key, 1, 120)
+        && validString(data.value, 1, 2000)
+        && validString(data.profileId, 1, 40)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserNote(data) {
+      return data is map
+        && hasRequiredFields(data, ['ownerId', 'title', 'body', 'profileId', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'title', 'body', 'profileId', 'updatedAt'])
+        && validString(data.ownerId, 1, 128)
+        && validString(data.title, 1, 200)
+        && validString(data.body, 0, 8000)
+        && validString(data.profileId, 1, 40)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && (!('email' in request.resource.data)
+          || (request.auth.token.get('email_verified', false) == true
+            && request.resource.data.email == request.auth.token.get('email', '')))
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && resource.data.get('uid', '') == request.auth.uid
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'email']);
+
+      match /memories/{memoryId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.ownerId == userId
+          && request.resource.data.ownerId == request.auth.uid
+          && isValidUserMemory(request.resource.data);
+        allow update: if isOwner(userId)
+          && resource.data.get('ownerId', '') == request.auth.uid
+          && isValidUserMemory(request.resource.data)
+          && areImmutableFieldsUnchanged(['ownerId']);
+      }
+
+      match /notes/{noteId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.ownerId == userId
+          && request.resource.data.ownerId == request.auth.uid
+          && isValidUserNote(request.resource.data);
+        allow update: if isOwner(userId)
+          && resource.data.get('ownerId', '') == request.auth.uid
+          && isValidUserNote(request.resource.data)
+          && areImmutableFieldsUnchanged(['ownerId']);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -7,6 +7,8 @@ keystore.properties
 *.jks
 *.keystore
 *.idsig
+*.apk
+*.aab
 .env
 *.env
 !.env.example

@@ -4,12 +4,14 @@ import android.app.Application
 import com.krishna.ai.agent.KrishnaAgentOrchestrator
 import com.krishna.ai.ai.BackendGatewayProvider
 import com.krishna.ai.ai.GeminiAgentClient
+import com.krishna.ai.ai.MaxBrainClient
 import com.krishna.ai.core.AiProviderType
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.data.KrishnaLocalDb
 import com.krishna.ai.data.SecureSettingsStore
 import com.krishna.ai.desktop.DesktopAgentClient
 import com.krishna.ai.device.DeviceIntelligenceEngine
+import com.krishna.ai.firebase.FirebaseAuthSyncManager
 import com.krishna.ai.live.LiveSessionManager
 import com.krishna.ai.monitor.BackgroundAppCleaner
 import com.krishna.ai.monitor.DeviceHealthMonitor
@@ -34,6 +36,10 @@ class KrishnaApp : Application() {
     lateinit var geminiClient: GeminiAgentClient
         private set
     lateinit var backendProvider: BackendGatewayProvider
+        private set
+    lateinit var maxBrain: MaxBrainClient
+        private set
+    lateinit var authSync: FirebaseAuthSyncManager
         private set
     lateinit var homeAssistant: HomeAssistantClient
         private set
@@ -66,6 +72,11 @@ class KrishnaApp : Application() {
             modelProvider = { settings.geminiModel },
             parser = geminiClient
         )
+        maxBrain = MaxBrainClient(
+            baseUrlProvider = { settings.backendUrl },
+            bearerTokenProvider = { settings.backendToken }
+        )
+        authSync = FirebaseAuthSyncManager(this, settings)
         voiceEngine = VoiceEngine(this).apply {
             speechRate = settings.speechRate
             preferredVoiceGender = settings.activeFamilyMood.voicePref

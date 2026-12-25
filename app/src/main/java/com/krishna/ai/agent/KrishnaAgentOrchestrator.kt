@@ -479,6 +479,13 @@ class KrishnaAgentOrchestrator(
             return true
         }
 
+        // -0.40. Voice Volume Control (AudioManager media & ring)
+        val volRes = com.krishna.ai.device.AudioVolumeHelper.handleVoiceCommand(context, command)
+        if (volRes.handled) {
+            finishTurn(command, source, "OK", volRes.reply, mode)
+            return true
+        }
+
         // -0.35. Dynamic School Stealth / Voice App-Hide & Lock Mode (zero hardcoded apps/times)
         com.krishna.ai.automation.StealthCommandParser.parse(command)?.let { stealth ->
             if (stealth.isUnlock) {
@@ -622,11 +629,11 @@ class KrishnaAgentOrchestrator(
             return true
         }
 
-        // 3. YouTube search
-        if (lower.contains("youtube") && (lower.contains("search") || lower.contains("tutorial") || lower.contains("video"))) {
-            val q = lower.replace("youtube", "").replace(Regex("\\b(par|pe|mein|search|karo|open|kholo|for|on|videos?)\\b"), " ").replace(Regex("\\s+"), " ").trim()
-            val res = openYouTubeSearch(q.ifEmpty { "android ai" })
-            finishTurn(command, source, "OK", "Ji Sir, YouTube par \"$q\" search kar diya! ($res)", mode)
+        // 3. YouTube search / song play
+        if (lower.contains("youtube") && (lower.contains("search") || lower.contains("tutorial") || lower.contains("video") || lower.contains("play") || lower.contains("song") || lower.contains("gaana") || lower.contains("bajao"))) {
+            val q = lower.replace("youtube", "").replace(Regex("\\b(par|pe|mein|search|karo|open|kholo|for|on|videos?|play|song|gaana|bajao|chala|chalao)\\b"), " ").replace(Regex("\\s+"), " ").trim()
+            val res = openYouTubeSearch(q.ifEmpty { "trending music" })
+            finishTurn(command, source, "OK", "Ji Sir, YouTube par \"${q.ifEmpty { "trending music" }}\" search kar diya! ($res)", mode)
             return true
         }
 

@@ -205,6 +205,47 @@ class SecureSettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_SCHED_CALL, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SCHED_CALL, value).apply()
 
+    // ---- Firebase Auth (Google Sign-In) Encrypted Session ----
+    var authUid: String
+        get() = prefs.getString(KEY_AUTH_UID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_UID, value).apply()
+
+    var authEmail: String
+        get() = prefs.getString(KEY_AUTH_EMAIL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_EMAIL, value).apply()
+
+    var authDisplayName: String
+        get() = prefs.getString(KEY_AUTH_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_NAME, value).apply()
+
+    var authPhotoUrl: String
+        get() = prefs.getString(KEY_AUTH_PHOTO, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_PHOTO, value).apply()
+
+    var authIdToken: String
+        get() = prefs.getString(KEY_AUTH_ID_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_ID_TOKEN, value).apply()
+
+    var authRefreshToken: String
+        get() = prefs.getString(KEY_AUTH_REFRESH_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_AUTH_REFRESH_TOKEN, value).apply()
+
+    var authExpiresAtMs: Long
+        get() = prefs.getLong(KEY_AUTH_EXPIRES_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_AUTH_EXPIRES_AT, value).apply()
+
+    fun clearAuthSession() {
+        prefs.edit()
+            .remove(KEY_AUTH_UID)
+            .remove(KEY_AUTH_EMAIL)
+            .remove(KEY_AUTH_NAME)
+            .remove(KEY_AUTH_PHOTO)
+            .remove(KEY_AUTH_ID_TOKEN)
+            .remove(KEY_AUTH_REFRESH_TOKEN)
+            .remove(KEY_AUTH_EXPIRES_AT)
+            .apply()
+    }
+
     var mummyLastPrompt: String
         get() = prefs.getString(KEY_MUMMY_LAST, "") ?: ""
         set(value) = prefs.edit().putString(KEY_MUMMY_LAST, value.take(250)).apply()
@@ -288,6 +329,13 @@ class SecureSettingsStore(context: Context) {
         private const val KEY_STEALTH_UNLOCK_AT = "stealth_unlock_at_ms"
         private const val KEY_AUTO_SCHED_SMS = "allow_auto_scheduled_sms"
         private const val KEY_AUTO_SCHED_CALL = "allow_auto_scheduled_call"
+        private const val KEY_AUTH_UID = "auth_uid"
+        private const val KEY_AUTH_EMAIL = "auth_email"
+        private const val KEY_AUTH_NAME = "auth_display_name"
+        private const val KEY_AUTH_PHOTO = "auth_photo_url"
+        private const val KEY_AUTH_ID_TOKEN = "auth_id_token"
+        private const val KEY_AUTH_REFRESH_TOKEN = "auth_refresh_token"
+        private const val KEY_AUTH_EXPIRES_AT = "auth_expires_at_ms"
         private const val KEY_HA_URL = "ha_url"
         private const val KEY_HA_TOKEN = "ha_token"
         private const val KEY_DESKTOP_URL = "desktop_agent_url"

@@ -15,18 +15,26 @@ import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.krishna.ai.core.AgentStatus
 import com.krishna.ai.core.KrishnaRuntimeState
 import com.krishna.ai.core.LogLevel
 import com.krishna.ai.live.KrishnaScreenShareService
+import com.krishna.ai.mummy.FamilyMood
 import com.krishna.ai.services.GuardianWatchdogWorker
 import com.krishna.ai.services.KrishnaGuardianService
 import com.krishna.ai.services.KrishnaWakeWordService
 import com.krishna.ai.services.MummyReminderWorker
+import com.krishna.ai.ui.GoogleSignInGate
 import com.krishna.ai.ui.KrishnaHudApp
 import com.krishna.ai.ui.VoiceCommandActivity
 import com.krishna.ai.ui.theme.KrishnaTheme
+import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +42,32 @@ class MainActivity : ComponentActivity() {
     private lateinit var app: KrishnaApp
     private var pendingVisionPrompt: String = "Is image ya screenshot mein kya hai? Error ho to explain karo aur fix batao."
     private var pendingLiveWithCamera = false
+    private var authLoading by mutableStateOf(false)
+    private var authError by mutableStateOf<String?>(null)
+
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        authLoading = true
+        authError = null
+        lifecycleScope.launch {
+            app.authSync.handleGoogleSignInResult(result.data)
+                .onSuccess { session ->
+                    authLoading = false
+                    val greeting = "Hey ${session.firstName}! Main ready hoon. Batao kya karna hai?"
+                    KrishnaRuntimeState.setReply(greeting)
+                    if (app.settings.voiceRepliesEnabled && !KrishnaRuntimeState.isMuted.value) {
+                        app.voiceEngine.speak(greeting)
+                    }
+                    syncCloudMemory()
+                }
+                .onFailure { err ->
+                    authLoading = false
+                    authError = err.message ?: "Google Sign-In cancel ya fail ho gaya."
+                    KrishnaRuntimeState.addLog("AUTH", authError.orEmpty(), LogLevel.WARN)
+                }
+        }
+    }
 
     private val runtimePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -165,27 +199,60 @@ class MainActivity : ComponentActivity() {
             com.krishna.ai.services.KrishnaOverlayService.start(this)
         }
 
+        app.authSync.session.value?.let { existing ->
+            val greeting = "Hey ${existing.firstName}! Main ready hoon. Batao kya karna hai?"
+            KrishnaRuntimeState.setReply(greeting)
+            syncCloudMemory()
+        }
+
         handleDeepLink(intent)
 
         setContent {
             KrishnaTheme {
-                KrishnaHudApp(
-                    app = app,
-                    onRequestMicAndStartVoice = { ensureMicAndListen() },
-                    onRequestRuntimePermissions = { requestCorePermissions() },
-                    onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) },
-                    onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
-                    onToggleOverlay = { enabled -> toggleOverlayOrb(enabled) },
-                    onOpenAiStudio = { app.orchestrator.openAiStudioKeyPage() },
-                    onStartLiveVoice = { startLiveWithPermissions(withCamera = false) },
-                    onStartLiveCamera = { startLiveWithPermissions(withCamera = true) },
-                    onStartScreenShare = { requestScreenShareConsent() },
-                    onStopScreenShare = { KrishnaScreenShareService.stop(this) },
-                    onPickImageForVision = { prompt -> pickImageForVision(prompt) },
-                    onPickContactToDial = { requestContactDialPicker() },
-                    onExportDataJson = { shareExportedJson() }
-                )
+                val session by app.authSync.session.collectAsState()
+                if (session == null) {
+                    GoogleSignInGate(
+                        assistantName = app.settings.assistantName,
+                        loading = authLoading,
+                        errorText = authError,
+                        configured = app.authSync.isConfigured,
+                        onSignInClick = {
+                            authError = null
+                            runCatching { googleSignInLauncher.launch(app.authSync.getSignInIntent()) }
+                                .onFailure { err -> authError = "Sign-in launch failed: ${err.message}" }
+                        }
+                    )
+                } else {
+                    KrishnaHudApp(
+                        app = app,
+                        onRequestMicAndStartVoice = { ensureMicAndListen() },
+                        onRequestRuntimePermissions = { requestCorePermissions() },
+                        onToggleWakeWord = { enabled -> toggleWakeWordService(enabled) },
+                        onToggleMummyMode = { enabled -> toggleMummyMode(enabled) },
+                        onToggleOverlay = { enabled -> toggleOverlayOrb(enabled) },
+                        onOpenAiStudio = { app.orchestrator.openAiStudioKeyPage() },
+                        onStartLiveVoice = { startLiveWithPermissions(withCamera = false) },
+                        onStartLiveCamera = { startLiveWithPermissions(withCamera = true) },
+                        onStartScreenShare = { requestScreenShareConsent() },
+                        onStopScreenShare = { KrishnaScreenShareService.stop(this) },
+                        onPickImageForVision = { prompt -> pickImageForVision(prompt) },
+                        onPickContactToDial = { requestContactDialPicker() },
+                        onExportDataJson = { shareExportedJson() },
+                        onSignOut = {
+                            app.voiceEngine.stopSpeaking()
+                            app.authSync.signOut()
+                        },
+                        onSyncCloud = { syncCloudMemory() }
+                    )
+                }
             }
+        }
+    }
+
+    private fun syncCloudMemory() {
+        lifecycleScope.launch {
+            app.authSync.syncAllWithCloud(app.localDb, profileId = FamilyMood.JARVIS.name)
+                .onSuccess { app.refreshDbState() }
         }
     }
 
