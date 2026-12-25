@@ -343,7 +343,7 @@ private fun FamilyMoodSettingsCard(
     val context = LocalContext.current
     val activeTrait by KrishnaRuntimeState.activeTrait.collectAsState()
     var enabled by remember { mutableStateOf(app.settings.mummyModeEnabled) }
-    var intervalMins by remember { mutableStateOf(app.settings.mummyReminderMinutes) }
+    var intervalMins by remember { androidx.compose.runtime.mutableLongStateOf(app.settings.mummyReminderMinutes) }
     var sleepOn by remember { mutableStateOf(app.settings.mummySleepReminders) }
     var sleepHour by remember { mutableIntStateOf(app.settings.mummySleepHour) }
     var quietEnd by remember { mutableIntStateOf(app.settings.mummyQuietEndHour) }

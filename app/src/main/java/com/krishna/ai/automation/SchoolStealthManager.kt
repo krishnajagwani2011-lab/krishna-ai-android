@@ -342,22 +342,30 @@ object SchoolStealthManager {
                 }
             }
             val title = TextView(context).apply {
-                text = "Locked by $assistantName"
+                text = context.getString(R.string.stealth_lock_title, assistantName)
                 textSize = 20f
                 setTextColor(Color.parseColor("#22D3EE"))
                 gravity = Gravity.CENTER
             }
             val msg = TextView(context).apply {
-                val until = if (unlockAtMs > 0L) "\nAuto-unlock: ${DynamicTimeParser.formatTime(unlockAtMs)}" else "\nUnlock: Bolo \"main aa gaya / unhide apps\""
-                text = "Focus / School Stealth Mode ON hai.\nWapas aakar apps unlock karo!$until"
+                text = if (unlockAtMs > 0L) {
+                    context.getString(R.string.stealth_lock_body_until, DynamicTimeParser.formatTime(unlockAtMs))
+                } else {
+                    context.getString(R.string.stealth_lock_body_manual)
+                }
                 textSize = 14f
                 setTextColor(Color.parseColor("#E2E8F0"))
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(16))
             }
+            val safeDismiss = {
+                if (root.isAttachedToWindow) {
+                    runCatching { wm.removeView(root) }
+                }
+            }
             val btn = Button(context).apply {
-                text = "Home (OK)"
-                setOnClickListener { runCatching { wm.removeView(root) } }
+                text = context.getString(R.string.stealth_lock_ok)
+                setOnClickListener { safeDismiss() }
             }
             card.addView(title)
             card.addView(msg)
@@ -367,13 +375,12 @@ object SchoolStealthManager {
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             )
             wm.addView(root, lp)
-            root.postDelayed({ runCatching { wm.removeView(root) } }, 4_000L)
+            root.postDelayed({ safeDismiss() }, 4_000L)
         }
     }
 }

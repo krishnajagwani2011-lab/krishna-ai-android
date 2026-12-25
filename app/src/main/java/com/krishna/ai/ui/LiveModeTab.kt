@@ -177,7 +177,13 @@ fun LiveModeTab(
         }
 
         item {
-            LiveEnergyCore(connState = connState, accent = accent, micLevel = micLevel)
+            KrishnaOrb3D(
+                orbState = connState.toOrbVisualState(),
+                size = 172.dp,
+                accentOverride = accent,
+                micLevel = micLevel,
+                onClick = { if (!isLive) onStartLiveVoice() else live.interruptAi() }
+            )
             Spacer(Modifier.height(6.dp))
             LiveRmsWaveform(level = micLevel, active = isLive, color = accent)
             Spacer(Modifier.height(6.dp))
@@ -331,29 +337,6 @@ fun LiveModeTab(
                 fontSize = 10.sp
             )
         }
-    }
-}
-
-@Composable
-private fun LiveEnergyCore(connState: LiveConnState, accent: Color, micLevel: Float) {
-    val inf = rememberInfiniteTransition(label = "liveOrb")
-    val rot by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "r")
-    val pulse by inf.animateFloat(0.88f, 1.06f, infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse), label = "p")
-    val ring = when (connState) {
-        LiveConnState.SPEAKING -> KrishnaEmerald
-        LiveConnState.CONNECTING -> KrishnaAmber
-        LiveConnState.ERROR -> KrishnaCoral
-        else -> accent
-    }
-    val boost = (1f + micLevel * 0.25f) * pulse
-    Canvas(modifier = Modifier.size(132.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.44f
-        drawCircle(Brush.radialGradient(listOf(ring.copy(alpha = 0.28f), Color.Transparent)), radius = r * 1.15f)
-        drawArc(ring, rot, 130f, false, Offset(cx - r, cy - r), Size(r * 2, r * 2), style = Stroke(6f, cap = StrokeCap.Round))
-        drawArc(accent.copy(alpha = 0.55f), -rot * 1.4f, 100f, false, Offset(cx - r * 0.8f, cy - r * 0.8f), Size(r * 1.6f, r * 1.6f), style = Stroke(4f, cap = StrokeCap.Round))
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), ring, ring.copy(alpha = 0.1f))), radius = size.minDimension * 0.18f * boost)
     }
 }
 

@@ -12,4 +12,8 @@
     <string name="shortcut_chrome_long">Open Chrome &amp; Search</string>
     <string name="shortcut_guardian_short">24/7 Mode</string>
     <string name="shortcut_guardian_long">Start 24/7 Guardian</string>
+    <string name="stealth_lock_title">Locked by %1$s</string>
+    <string name="stealth_lock_body_until">Focus / School Stealth Mode ON hai.\nAuto-unlock: %1$s</string>
+    <string name="stealth_lock_body_manual">Focus / School Stealth Mode ON hai.\nUnlock: Bolo \"main aa gaya / unhide apps\"</string>
+    <string name="stealth_lock_ok">Home (OK)</string>
 </resources>

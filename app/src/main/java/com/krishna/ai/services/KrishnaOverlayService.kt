@@ -71,12 +71,7 @@ class KrishnaOverlayService : Service() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -93,6 +88,7 @@ class KrishnaOverlayService : Service() {
 
         val orb = TextView(this).apply {
             text = "✦"
+            contentDescription = "KRISHNA AI Floating Orb"
             textSize = 20f
             setTextColor(Color.parseColor("#03141C"))
             gravity = Gravity.CENTER
@@ -196,7 +192,11 @@ class KrishnaOverlayService : Service() {
         var touchY = 0f
         var moved = false
 
-        orb.setOnTouchListener { _, event ->
+        orb.setOnClickListener {
+            expanded = !expanded
+            panel.visibility = if (expanded) View.VISIBLE else View.GONE
+        }
+        orb.setOnTouchListener { v, event ->
             val current = params ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -213,14 +213,13 @@ class KrishnaOverlayService : Service() {
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     current.x = (initialX + dx).coerceAtLeast(0)
                     current.y = (initialY + dy).coerceAtLeast(dp(24))
-                    runCatching { windowManager?.updateViewLayout(container, current) }
+                    if (container.isAttachedToWindow) {
+                        runCatching { windowManager?.updateViewLayout(container, current) }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        expanded = !expanded
-                        panel.visibility = if (expanded) View.VISIBLE else View.GONE
-                    }
+                    if (!moved) v.performClick()
                     true
                 }
                 else -> false

@@ -337,13 +337,30 @@ private fun CoreHomeTab(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(error.orEmpty(), color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { KrishnaRuntimeState.setError(null) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = KrishnaCoral, modifier = Modifier.size(16.dp))
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(error.orEmpty(), color = KrishnaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { KrishnaRuntimeState.setError(null) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = KrishnaCoral, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (needsAiKey) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = onOpenAiStudio,
+                                    border = BorderStroke(1.dp, primary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Get Key", fontSize = 11.sp, color = primary, fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = onOpenAiSettings,
+                                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = Color(0xFF03141C)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Paste Key", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -352,24 +369,30 @@ private fun CoreHomeTab(
 
         item {
             Spacer(Modifier.height(4.dp))
-            AnimatedJarvisCore(status = status, accent = primary, secondary = secondary, onClick = onTalkClick)
-            Spacer(Modifier.height(10.dp))
+            val orbState = status.toOrbVisualState()
+            KrishnaOrb3D(
+                orbState = orbState,
+                size = 186.dp,
+                accentOverride = primary,
+                onClick = onTalkClick
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = app.settings.assistantName.uppercase(),
-                color = primary,
+                color = if (orbState == OrbVisualState.IDLE) primary else orbState.defaultColor,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp,
                 letterSpacing = 2.sp
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = statusDisplayText(status),
+                text = if (status == AgentStatus.IDLE) orbState.label else statusDisplayText(status),
                 color = if (status == AgentStatus.BLOCKED || status == AgentStatus.ERROR) KrishnaCoral else KrishnaMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(6.dp))
-            AudioWaveformBars(active = status in setOf(AgentStatus.LISTENING, AgentStatus.SPEAKING, AgentStatus.THINKING), color = primary)
+            AudioWaveformBars(active = status in setOf(AgentStatus.LISTENING, AgentStatus.SPEAKING, AgentStatus.THINKING), color = if (orbState == OrbVisualState.IDLE) primary else orbState.defaultColor)
             Spacer(Modifier.height(8.dp))
             Text(
                 text = reply,
@@ -1014,48 +1037,6 @@ internal fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Cancel") } }
         )
-    }
-}
-
-@Composable
-private fun AnimatedJarvisCore(status: AgentStatus, accent: Color, secondary: Color, onClick: () -> Unit) {
-    val speedMs = when (status) {
-        AgentStatus.ACTING -> 1000
-        AgentStatus.THINKING -> 1300
-        AgentStatus.LISTENING, AgentStatus.SPEAKING -> 850
-        else -> 4400
-    }
-    val ringColor = when (status) {
-        AgentStatus.LISTENING, AgentStatus.ACTING -> KrishnaEmerald
-        AgentStatus.WAITING_APPROVAL -> KrishnaAmber
-        AgentStatus.BLOCKED, AgentStatus.ERROR -> KrishnaCoral
-        else -> accent
-    }
-    val inf = rememberInfiniteTransition(label = "jarvisCore")
-    val angle by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(speedMs, easing = LinearEasing)), label = "rot")
-    val pulse by inf.animateFloat(0.86f, 1.07f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "pls")
-
-    Box(
-        modifier = Modifier.size(152.dp).clip(CircleShape).clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val rOuter = size.minDimension * 0.46f
-            val rInner = size.minDimension * 0.36f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(ringColor.copy(alpha = 0.25f), Color.Transparent)),
-                radius = rOuter * 1.08f
-            )
-            drawArc(ringColor, angle, 115f, false, Offset(cx - rOuter, cy - rOuter), Size(rOuter * 2, rOuter * 2), style = Stroke(6f, cap = StrokeCap.Round))
-            drawArc(secondary, angle + 150f, 85f, false, Offset(cx - rOuter, cy - rOuter), Size(rOuter * 2, rOuter * 2), style = Stroke(4.5f, cap = StrokeCap.Round))
-            drawArc(ringColor.copy(alpha = 0.55f), -angle * 1.2f, 140f, false, Offset(cx - rInner, cy - rInner), Size(rInner * 2, rInner * 2), style = Stroke(3.5f, cap = StrokeCap.Round))
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), ringColor, ringColor.copy(alpha = 0.15f))),
-                radius = size.minDimension * 0.2f * pulse
-            )
-        }
     }
 }
 

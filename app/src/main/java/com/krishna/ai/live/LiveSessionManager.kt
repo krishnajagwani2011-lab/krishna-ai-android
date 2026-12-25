@@ -264,6 +264,9 @@ class LiveSessionManager(
 
     fun setScreenSharingActive(active: Boolean) {
         _screenActive.value = active
+        if (active && _connState.value != LiveConnState.LIVE && _connState.value != LiveConnState.SPEAKING) {
+            _errorText.value = "Screen capture ON hai — AI ko frame bhejne ke liye pehle LIVE VOICE dabao."
+        }
     }
 
     fun endSession() {
