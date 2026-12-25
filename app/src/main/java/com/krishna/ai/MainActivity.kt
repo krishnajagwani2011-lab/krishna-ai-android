@@ -96,9 +96,15 @@ class MainActivity : ComponentActivity() {
     ) { results ->
         val micOk = results[Manifest.permission.RECORD_AUDIO] == true
         val camOk = results[Manifest.permission.CAMERA] == true
-        if (micOk) {
+        val hasLiveKey = app.settings.geminiApiKey.isNotBlank() || app.settings.backendUrl.isNotBlank()
+        if (pendingLiveWithCamera && camOk) {
+            app.liveSession.startCamera()
+        }
+        if (micOk && (hasLiveKey || !pendingLiveWithCamera)) {
             app.liveSession.startVoiceSession(enableCamera = pendingLiveWithCamera && camOk)
-        } else {
+        } else if (!camOk && pendingLiveWithCamera) {
+            KrishnaRuntimeState.setError("Face preview ke liye Camera permission zaroori hai.")
+        } else if (!micOk && !pendingLiveWithCamera) {
             KrishnaRuntimeState.setError("Live Mode ke liye Microphone permission zaroori hai.")
         }
     }
@@ -281,7 +287,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (need.isEmpty()) {
-            app.liveSession.startVoiceSession(enableCamera = withCamera)
+            val hasLiveKey = app.settings.geminiApiKey.isNotBlank() || app.settings.backendUrl.isNotBlank()
+            if (withCamera) app.liveSession.startCamera()
+            if (hasLiveKey || !withCamera) {
+                app.liveSession.startVoiceSession(enableCamera = withCamera)
+            }
         } else {
             livePermissionLauncher.launch(need.toTypedArray())
         }

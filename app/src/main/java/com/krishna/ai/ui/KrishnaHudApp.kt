@@ -19,7 +19,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -919,9 +921,12 @@ internal fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             listOf("Memories", "Notes", "Reminders", "History").forEachIndexed { i, title ->
-                FilterChip(selected = sub == i, onClick = { sub = i }, label = { Text(title, fontSize = 12.sp) })
+                FilterChip(selected = sub == i, onClick = { sub = i }, label = { Text(title, fontSize = 12.sp, maxLines = 1) })
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -930,8 +935,8 @@ internal fun MemoryTab(app: KrishnaApp, onExportDataJson: () -> Unit) {
             when (sub) {
                 0 -> {
                     item {
-                        SectionCard("Add ${activeProfile.label} Profile Memory (Isolated)") {
-                            Text("Isolated to ${activeProfile.label}. Passwords, OTPs, API keys & cards are automatically rejected.", color = KrishnaMuted, fontSize = 11.sp)
+                        SectionCard("Add Personal Memory") {
+                            Text("Saved offline (SQLite) & synced privately to your Google account (krishna-ai-db). Passwords, OTPs, API keys & cards are automatically rejected.", color = KrishnaMuted, fontSize = 11.sp)
                             OutlinedTextField(memKey, { memKey = it }, label = { Text("Topic / Key (e.g. Exam goal)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(memVal, { memVal = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             memError?.let { Text(it, color = KrishnaCoral, fontSize = 11.sp) }

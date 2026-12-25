@@ -64,6 +64,8 @@ class LiveSessionManager(
     private val _cameraActive = MutableStateFlow(false)
     val cameraActive: StateFlow<Boolean> = _cameraActive.asStateFlow()
 
+    val isFrontCamera: StateFlow<Boolean> = cameraController.isFrontFacing
+
     private val _screenActive = MutableStateFlow(false)
     val screenActive: StateFlow<Boolean> = _screenActive.asStateFlow()
 

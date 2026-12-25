@@ -486,6 +486,20 @@ class KrishnaAgentOrchestrator(
             return true
         }
 
+        // -0.38. Honest playful reply for "baat na manu to phone lock kar diya karo"
+        if (listOf("baat na", "bat na", "na manu", "na maanu", "mana karu").any { lower.contains(it) } &&
+            (lower.contains("lock") || lower.contains("band"))
+        ) {
+            finishTurn(
+                command,
+                source,
+                "OK",
+                "Haha, samajh gaya! Android security mujhe tumhe zabardasti apne phone se lock-out karne nahi deti (aur main aisa karunga bhi nahi). Focus chahiye to bolo: \"Instagram aur Free Fire hide kar do 2 baje tak\" — main unhe School Stealth Mode mein lock kar dunga!",
+                mode
+            )
+            return true
+        }
+
         // -0.35. Dynamic School Stealth / Voice App-Hide & Lock Mode (zero hardcoded apps/times)
         com.krishna.ai.automation.StealthCommandParser.parse(command)?.let { stealth ->
             if (stealth.isUnlock) {

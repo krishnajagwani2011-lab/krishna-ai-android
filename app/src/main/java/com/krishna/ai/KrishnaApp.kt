@@ -79,6 +79,7 @@ class KrishnaApp : Application() {
         authSync = FirebaseAuthSyncManager(this, settings)
         voiceEngine = VoiceEngine(this).apply {
             speechRate = settings.speechRate
+            preferredVoiceName = settings.preferredVoiceName
             preferredVoiceGender = settings.activeFamilyMood.voicePref
         }
         orchestrator = KrishnaAgentOrchestrator(

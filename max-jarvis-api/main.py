@@ -1,9 +1,15 @@
-"""MAX-JARVIS / KRISHNA AI 24/7 Cloud Backend API (FastAPI + Gemini Interactions/GenAI + Groq Auto-Backup).
+"""MAX-JARVIS / KRISHNA AI 24/7 Cloud Backend API (FastAPI + Adapter-based 3-Tier Free Fallback).
+
+Compatible with BOTH:
+  - POST /ask      (simple chat request -> { reply, engine, model })
+  - POST /v1/chat  (KRISHNA AI Android BackendGatewayProvider contract -> { plan, engine, model })
+  - GET  /health   and  GET /  (health & provider config flags, never exposing secrets)
 
 All API keys are read strictly from server-side environment variables:
-  - GEMINI_API_KEY (primary)
-  - GROQ_API_KEY   (automatic fallback when Gemini fails / hits quota)
-  - MAX_API_TOKEN  (optional Bearer auth token recommended in production)
+  - GEMINI_API_KEY       (primary, Google AI Studio free tier / paid)
+  - GROQ_API_KEY         (2nd-tier automatic backup on error/quota)
+  - OPENROUTER_API_KEY   (3rd-tier free model backup on error/quota)
+  - MAX_API_TOKEN        (optional Bearer auth token; strongly recommended in production)
 """
 
 from __future__ import annotations
@@ -11,11 +17,14 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import urllib.error
 import urllib.request
-from typing import Any, Callable
+from typing import Any, Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+
+API_VERSION = "2.0.0"
 
 SYSTEM_PROMPT = """
 Tu "MAX" / KRISHNA AI hai — Krishna ka real-life Jarvis jaisa Hinglish AI assistant jo phone mein rehta hai.
@@ -31,6 +40,7 @@ Short, natural, aur voice-friendly reply de. Never claim to see screens or apps 
 DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 DEFAULT_GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 DEFAULT_OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+REQUEST_TIMEOUT_SEC = float(os.getenv("PROVIDER_TIMEOUT_SEC", "20"))
 
 
 class ChatRequest(BaseModel):
@@ -45,6 +55,143 @@ class ChatResponse(BaseModel):
     reply: str
     engine: str
     model: str | None = None
+    attempts: list[str] = Field(default_factory=list)
+
+
+class GatewayChatItem(BaseModel):
+    role: str = "user"
+    content: str = ""
+
+
+class GatewayChatRequest(BaseModel):
+    mode: str = "ASSISTANT"
+    model: str | None = None
+    assistantName: str = "KRISHNA AI"
+    personalityHint: str = ""
+    userCommand: str = Field(..., min_length=1, max_length=4000)
+    activePackage: str = ""
+    screenSummary: str = ""
+    healthSummary: str = ""
+    memoriesSummary: str = ""
+    installedAppsSummary: str = ""
+    chatHistory: list[GatewayChatItem] = Field(default_factory=list, max_length=16)
+    stepHistory: list[str] = Field(default_factory=list, max_length=12)
+    imageBase64: str | None = None
+    imageMimeType: str | None = None
+
+
+class ProviderAdapter(Protocol):
+    name: str
+    model: str
+
+    def is_configured(self) -> bool: ...
+    def generate(self, prompt: str, system_prompt: str) -> str: ...
+
+
+class GeminiAdapter:
+    name = "gemini"
+
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        self._api_key = api_key
+        self.model = (model or DEFAULT_GEMINI_MODEL).strip()
+
+    def _key(self) -> str:
+        return (os.getenv("GEMINI_API_KEY", "") if self._api_key is None else self._api_key).strip()
+
+    def is_configured(self) -> bool:
+        return bool(self._key())
+
+    def generate(self, prompt: str, system_prompt: str) -> str:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=self._key())
+        response = client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                max_output_tokens=360,
+            ),
+        )
+        text = (getattr(response, "text", None) or "").strip()
+        if not text:
+            raise RuntimeError("Empty response from Gemini")
+        return text
+
+
+class GroqAdapter:
+    name = "groq-backup"
+
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        self._api_key = api_key
+        self.model = (model or DEFAULT_GROQ_MODEL).strip()
+
+    def _key(self) -> str:
+        return (os.getenv("GROQ_API_KEY", "") if self._api_key is None else self._api_key).strip()
+
+    def is_configured(self) -> bool:
+        return bool(self._key())
+
+    def generate(self, prompt: str, system_prompt: str) -> str:
+        from groq import Groq
+
+        client = Groq(api_key=self._key(), timeout=REQUEST_TIMEOUT_SEC)
+        completion = client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=360,
+        )
+        text = (completion.choices[0].message.content or "").strip()
+        if not text:
+            raise RuntimeError("Empty response from Groq")
+        return text
+
+
+class OpenRouterAdapter:
+    name = "openrouter-free-backup"
+
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        self._api_key = api_key
+        self.model = (model or DEFAULT_OPENROUTER_MODEL).strip()
+
+    def _key(self) -> str:
+        return (os.getenv("OPENROUTER_API_KEY", "") if self._api_key is None else self._api_key).strip()
+
+    def is_configured(self) -> bool:
+        return bool(self._key())
+
+    def generate(self, prompt: str, system_prompt: str) -> str:
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+                "max_tokens": 360,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self._key()}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://github.com/krishnajagwani2011-lab/krishna-ai-android",
+                "X-Title": "KRISHNA AI",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SEC) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        text = (data["choices"][0]["message"]["content"] or "").strip()
+        if not text:
+            raise RuntimeError("Empty response from OpenRouter")
+        return text
 
 
 def verify_optional_bearer(authorization: str | None = Header(default=None)) -> None:
@@ -58,85 +205,46 @@ def verify_optional_bearer(authorization: str | None = Header(default=None)) -> 
         raise HTTPException(status_code=401, detail="Invalid Bearer token")
 
 
-def _call_gemini(prompt: str, api_key: str, model: str) -> str:
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            max_output_tokens=320,
-        ),
-    )
-    text = (getattr(response, "text", None) or "").strip()
-    if not text:
-        raise RuntimeError("Empty response from Gemini")
-    return text
+def _build_default_adapters() -> list[ProviderAdapter]:
+    return [GeminiAdapter(), GroqAdapter(), OpenRouterAdapter()]
 
 
-def _call_groq(prompt: str, api_key: str, model: str) -> str:
-    from groq import Groq
+def run_with_fallback(
+    prompt: str,
+    system_prompt: str = SYSTEM_PROMPT,
+    adapters: list[ProviderAdapter] | None = None,
+) -> tuple[str, str, str | None, list[str]]:
+    chain = adapters if adapters is not None else _build_default_adapters()
+    configured = [a for a in chain if a.is_configured()]
+    if not configured:
+        return (
+            "Server pe GEMINI_API_KEY, GROQ_API_KEY ya OPENROUTER_API_KEY set nahi hai.",
+            "none",
+            None,
+            ["no-provider-configured"],
+        )
 
-    client = Groq(api_key=api_key)
-    completion = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ],
-        max_tokens=320,
-    )
-    text = (completion.choices[0].message.content or "").strip()
-    if not text:
-        raise RuntimeError("Empty response from Groq")
-    return text
+    attempts: list[str] = []
+    errors: list[str] = []
+    for adapter in configured:
+        try:
+            text = adapter.generate(prompt, system_prompt)
+            attempts.append(f"{adapter.name}:ok")
+            return text, adapter.name, adapter.model, attempts
+        except urllib.error.HTTPError as exc:
+            attempts.append(f"{adapter.name}:http_{exc.code}")
+            errors.append(f"{adapter.name} HTTP {exc.code}")
+        except Exception as exc:
+            attempts.append(f"{adapter.name}:error")
+            errors.append(f"{adapter.name}: {str(exc)[:140]}")
 
-
-def _call_openrouter(prompt: str, api_key: str, model: str) -> str:
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            "max_tokens": 320,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/krishnajagwani2011-lab/krishna-ai-android",
-            "X-Title": "KRISHNA AI",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    text = (data["choices"][0]["message"]["content"] or "").strip()
-    if not text:
-        raise RuntimeError("Empty response from OpenRouter")
-    return text
+    raise HTTPException(status_code=502, detail=f"All configured providers failed: {'; '.join(errors)}")
 
 
 def ask_with_fallback(
     req: ChatRequest,
-    gemini_key: str | None = None,
-    groq_key: str | None = None,
-    openrouter_key: str | None = None,
-    gemini_fn: Callable[[str, str, str], str] = _call_gemini,
-    groq_fn: Callable[[str, str, str], str] = _call_groq,
-    openrouter_fn: Callable[[str, str, str], str] = _call_openrouter,
+    adapters: list[ProviderAdapter] | None = None,
 ) -> ChatResponse:
-    g_key = (os.getenv("GEMINI_API_KEY", "") if gemini_key is None else gemini_key).strip()
-    q_key = (os.getenv("GROQ_API_KEY", "") if groq_key is None else groq_key).strip()
-    r_key = (os.getenv("OPENROUTER_API_KEY", "") if openrouter_key is None else openrouter_key).strip()
     battery_note = "LOW BATTERY!" if req.battery <= 15 else "OK"
     memory_block = ""
     if req.memories:
@@ -148,44 +256,16 @@ def ask_with_fallback(
         f"{memory_block}\n"
         f"{req.user_name}: {req.message.strip()}"
     )
-
-    errors: list[str] = []
-    if g_key:
-        try:
-            reply = gemini_fn(context, g_key, DEFAULT_GEMINI_MODEL)
-            return ChatResponse(reply=reply, engine="gemini", model=DEFAULT_GEMINI_MODEL)
-        except Exception as exc:
-            errors.append(f"Gemini error: {exc}")
-
-    if q_key:
-        try:
-            reply = groq_fn(context, q_key, DEFAULT_GROQ_MODEL)
-            return ChatResponse(reply=reply, engine="groq-backup", model=DEFAULT_GROQ_MODEL)
-        except Exception as exc:
-            errors.append(f"Groq error: {exc}")
-
-    if r_key:
-        try:
-            reply = openrouter_fn(context, r_key, DEFAULT_OPENROUTER_MODEL)
-            return ChatResponse(reply=reply, engine="openrouter-free-backup", model=DEFAULT_OPENROUTER_MODEL)
-        except Exception as exc:
-            errors.append(f"OpenRouter error: {exc}")
-
-    if not g_key and not q_key and not r_key:
-        return ChatResponse(
-            reply="Server pe GEMINI_API_KEY, GROQ_API_KEY ya OPENROUTER_API_KEY set nahi hai.",
-            engine="none",
-        )
-    raise HTTPException(status_code=502, detail=f"All providers failed: {'; '.join(errors)}")
+    reply, engine, model, attempts = run_with_fallback(context, SYSTEM_PROMPT, adapters)
+    return ChatResponse(reply=reply, engine=engine, model=model, attempts=attempts)
 
 
-app = FastAPI(title="MAX-JARVIS / KRISHNA AI 24/7 API", version="1.1.0")
-
-
-@app.get("/")
-def health_check() -> dict[str, Any]:
+def _health_payload() -> dict[str, Any]:
     return {
-        "status": "MAX-JARVIS 24/7 API is LIVE!",
+        "status": "ok",
+        "message": "MAX-JARVIS / KRISHNA AI 24/7 API is LIVE!",
+        "version": API_VERSION,
+        "endpoints": ["/health", "/", "/ask", "/v1/chat"],
         "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         "groq_backup_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
         "openrouter_backup_configured": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
@@ -193,6 +273,57 @@ def health_check() -> dict[str, Any]:
     }
 
 
+app = FastAPI(title="MAX-JARVIS / KRISHNA AI 24/7 API", version=API_VERSION)
+
+
+@app.get("/")
+def root_health() -> dict[str, Any]:
+    return _health_payload()
+
+
+@app.get("/health")
+def health_check() -> dict[str, Any]:
+    return _health_payload()
+
+
 @app.post("/ask", response_model=ChatResponse, dependencies=[Depends(verify_optional_bearer)])
 def ask_max(req: ChatRequest) -> ChatResponse:
     return ask_with_fallback(req)
+
+
+@app.post("/v1/chat", dependencies=[Depends(verify_optional_bearer)])
+def gateway_chat(req: GatewayChatRequest) -> dict[str, Any]:
+    history_lines = "\n".join(f"{h.role}: {h.content[:240]}" for h in req.chatHistory[-8:])
+    sys_prompt = f"{SYSTEM_PROMPT}\n{req.personalityHint}".strip()
+    prompt_parts = [
+        f"Assistant: {req.assistantName} | Mode: {req.mode}",
+        f"Device Health: {req.healthSummary}" if req.healthSummary else "",
+        f"Active App: {req.activePackage}" if req.activePackage else "",
+        f"Memories:\n{req.memoriesSummary}" if req.memoriesSummary else "",
+        f"Recent Chat:\n{history_lines}" if history_lines else "",
+        f"User Command: {req.userCommand.strip()}",
+    ]
+    if req.imageBase64:
+        prompt_parts.append("(Note: Image attachment was supplied; this text gateway responds without inspecting raw pixels unless vision support is enabled.)")
+    prompt = "\n".join(p for p in prompt_parts if p)
+    reply, engine, model, attempts = run_with_fallback(prompt, sys_prompt)
+    return {
+        "engine": engine,
+        "model": model,
+        "attempts": attempts,
+        "plan": {
+            "thought": f"Answered via {engine}" + (f" ({model})" if model else ""),
+            "status": "done",
+            "spoken_reply_hinglish": reply,
+            "next_action": {
+                "type": "COMPLETE",
+                "targetApp": "",
+                "targetText": "",
+                "textInput": "",
+                "direction": "down",
+                "reason": f"Completed via personal server ({engine})",
+                "isIrreversible": False,
+            },
+            "sources": [],
+        },
+    }

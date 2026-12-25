@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -15,10 +16,14 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayOutputStream
 
 /**
  * Native Android Camera2 live preview + <= 1 FPS JPEG frame streamer (zero external CameraX download fragility).
+ * Defaults to the **front camera** so Gemini Live can see your face right away; tap Flip for rear camera.
  * Honestly throttles frames to 1000ms intervals to match the Gemini Live API JPEG <= 1 FPS spec.
  */
 class LiveCameraController(
@@ -31,13 +36,18 @@ class LiveCameraController(
     private var cameraDevice: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var imageReader: ImageReader? = null
-    private var useFrontCamera = false
+    private var useFrontCamera = true
+    private var sensorOrientation = 270
     private var lastFrameSentMs = 0L
+
+    private val _isFrontFacing = MutableStateFlow(true)
+    val isFrontFacing: StateFlow<Boolean> = _isFrontFacing.asStateFlow()
 
     fun isRunning(): Boolean = cameraDevice != null
 
     fun flipCamera(surfaceTexture: SurfaceTexture?) {
         useFrontCamera = !useFrontCamera
+        _isFrontFacing.value = useFrontCamera
         stop()
         if (surfaceTexture != null) start(surfaceTexture)
     }
@@ -56,6 +66,11 @@ class LiveCameraController(
             onError("No camera found on this device.")
             return
         }
+        val chars = runCatching { mgr.getCameraCharacteristics(camId) }.getOrNull()
+        val actualFacing = chars?.get(CameraCharacteristics.LENS_FACING)
+        useFrontCamera = (actualFacing == CameraCharacteristics.LENS_FACING_FRONT)
+        _isFrontFacing.value = useFrontCamera
+        sensorOrientation = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: if (useFrontCamera) 270 else 90
 
         val ht = HandlerThread("KrishnaLiveCam").apply { start() }
         val h = Handler(ht.looper)
@@ -70,7 +85,13 @@ class LiveCameraController(
                 if (now - lastFrameSentMs >= FRAME_INTERVAL_MS) {
                     val buf = img.planes[0].buffer
                     val raw = ByteArray(buf.remaining()).also { buf.get(it) }
-                    val compact = downscaleJpeg(raw, maxSide = 640, quality = 62)
+                    val compact = downscaleAndRotateJpeg(
+                        raw = raw,
+                        maxSide = 640,
+                        quality = 66,
+                        degrees = sensorOrientation,
+                        mirrorHorizontal = useFrontCamera
+                    )
                     if (compact != null) {
                         lastFrameSentMs = now
                         onJpegFrame(compact)
@@ -135,20 +156,24 @@ class LiveCameraController(
         handler = null
     }
 
-    private fun downscaleJpeg(raw: ByteArray, maxSide: Int, quality: Int): ByteArray? = runCatching {
+    private fun downscaleAndRotateJpeg(
+        raw: ByteArray,
+        maxSide: Int,
+        quality: Int,
+        degrees: Int,
+        mirrorHorizontal: Boolean
+    ): ByteArray? = runCatching {
         val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
         val scale = minOf(maxSide.toFloat() / bmp.width, maxSide.toFloat() / bmp.height, 1f)
-        val scaled = if (scale < 1f) {
-            Bitmap.createScaledBitmap(
-                bmp,
-                (bmp.width * scale).toInt().coerceAtLeast(1),
-                (bmp.height * scale).toInt().coerceAtLeast(1),
-                true
-            )
-        } else bmp
+        val matrix = Matrix().apply {
+            if (scale < 1f) postScale(scale, scale)
+            if (degrees != 0) postRotate(degrees.toFloat())
+            if (mirrorHorizontal) postScale(-1f, 1f)
+        }
+        val transformed = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
         val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        if (scaled !== bmp) scaled.recycle()
+        transformed.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        if (transformed !== bmp) transformed.recycle()
         bmp.recycle()
         out.toByteArray()
     }.getOrNull()

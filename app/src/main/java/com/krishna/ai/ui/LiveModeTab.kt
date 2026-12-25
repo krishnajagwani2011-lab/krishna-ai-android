@@ -102,6 +102,7 @@ fun LiveModeTab(
     val connState by live.connState.collectAsState()
     val micMuted by live.micMuted.collectAsState()
     val camActive by live.cameraActive.collectAsState()
+    val isFrontCam by live.isFrontCamera.collectAsState()
     val screenActive by live.screenActive.collectAsState()
     val micLevel by live.micLevel.collectAsState()
     val elapsedSec by live.elapsedSec.collectAsState()
@@ -154,13 +155,13 @@ fun LiveModeTab(
                 Card(colors = CardDefaults.cardColors(containerColor = KrishnaSurface), border = BorderStroke(1.dp, KrishnaAmber)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Live API Setup Needed", color = KrishnaAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Text("Live streaming uses Gemini Live (`gemini-3.8-live`) via your Backend ephemeral token or local encrypted API key.", color = KrishnaMuted, fontSize = 11.sp)
+                        Text("Live streaming uses Gemini Live (gemini-3.8-live) via your Backend ephemeral token or local encrypted API key.", color = KrishnaMuted, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onOpenAiStudio, modifier = Modifier.weight(1f)) {
-                                Text("Get Key (AI Studio)", fontSize = 11.sp)
+                                Text("Get Key (AI Studio)", fontSize = 11.sp, maxLines = 1)
                             }
                             OutlinedButton(onClick = onOpenAiSettings, modifier = Modifier.weight(1f)) {
-                                Text("Settings", fontSize = 11.sp)
+                                Text("Settings", fontSize = 11.sp, maxLines = 1)
                             }
                         }
                     }
@@ -179,7 +180,7 @@ fun LiveModeTab(
         item {
             KrishnaOrb3D(
                 orbState = connState.toOrbVisualState(),
-                size = 172.dp,
+                size = if (camActive) 130.dp else 172.dp,
                 accentOverride = accent,
                 micLevel = micLevel,
                 onClick = { if (!isLive) onStartLiveVoice() else live.interruptAi() }
@@ -189,25 +190,26 @@ fun LiveModeTab(
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LivePill("MIC: ${if (!isLive) "Off" else if (micMuted) "Muted" else "ON"}", if (isLive && !micMuted) KrishnaEmerald else KrishnaMuted)
-                LivePill("CAM: ${if (camActive) "ON (<=1fps)" else "Off"}", if (camActive) KrishnaEmerald else KrishnaMuted)
-                LivePill("SCREEN: ${if (screenActive) "LIVE (<=1fps)" else "Off"}", if (screenActive) KrishnaAmber else KrishnaMuted)
+                LivePill("CAM: ${if (camActive) (if (isFrontCam) "FACE ON" else "REAR ON") else "Off"}", if (camActive) KrishnaEmerald else KrishnaMuted)
+                LivePill("SCREEN: ${if (screenActive) "LIVE" else "Off"}", if (screenActive) KrishnaAmber else KrishnaMuted)
                 if (framesSent > 0) LivePill("Frames: $framesSent", accent)
             }
         }
 
-        // Camera2 live preview shown cleanly whenever Camera is toggled ON
+        // Camera2 live preview (defaults to Front / Face camera with natural mirror & Flip button)
         if (camActive) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.Black),
                     border = BorderStroke(1.dp, accent),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(210.dp)
+                    modifier = Modifier.fillMaxWidth().height(230.dp)
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AndroidView(
                             factory = { ctx ->
                                 TextureView(ctx).apply {
+                                    scaleX = if (isFrontCam) -1f else 1f
                                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, w: Int, h: Int) {
                                             live.attachCameraTexture(surface)
@@ -221,8 +223,25 @@ fun LiveModeTab(
                                     }
                                 }
                             },
+                            update = { tv ->
+                                tv.scaleX = if (isFrontCam) -1f else 1f
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp)
+                                .background(Color(0xAA050911), RoundedCornerShape(50))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (isFrontCam) "Front Cam (Face)" else "Rear Cam",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         IconButton(
                             onClick = { live.flipCamera() },
                             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color(0x99050911), RoundedCornerShape(50))
@@ -235,40 +254,44 @@ fun LiveModeTab(
         }
 
         item {
-            // 3 Primary Live Controls: LIVE VOICE, LIVE CAMERA, SHARE SCREEN
+            // 3 Primary Live Controls: compact padding so labels NEVER clip on Redmi 14C / narrow screens
+            val compactPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 10.dp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onStartLiveVoice,
+                    contentPadding = compactPadding,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF03141C)),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("LIVE VOICE", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { if (camActive) live.stopCamera() else onStartLiveCamera() },
+                    contentPadding = compactPadding,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (camActive) KrishnaEmerald else KrishnaCard,
                         contentColor = if (camActive) Color(0xFF03141C) else KrishnaText
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(if (camActive) Icons.Default.VideocamOff else Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(if (camActive) Icons.Default.VideocamOff else Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (camActive) "STOP CAM" else "CAMERA", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (camActive) "STOP" else "CAMERA", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { if (screenActive) onStopScreenShare() else onStartScreenShare() },
+                    contentPadding = compactPadding,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (screenActive) KrishnaAmber else KrishnaCard,
                         contentColor = if (screenActive) Color(0xFF03141C) else KrishnaText
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(if (screenActive) Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(if (screenActive) Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (screenActive) "STOP SCR" else "SCREEN", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (screenActive) "STOP" else "SCREEN", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }

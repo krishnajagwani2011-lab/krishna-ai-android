@@ -87,8 +87,12 @@ class SecureSettingsStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_CUSTOM_WAKE, value.trim().lowercase().ifEmpty { "krishna" }).apply()
 
     var speechRate: Float
-        get() = prefs.getFloat(KEY_SPEECH_RATE, 1.02f).coerceIn(0.8f, 1.4f)
+        get() = prefs.getFloat(KEY_SPEECH_RATE, 0.96f).coerceIn(0.8f, 1.4f)
         set(value) = prefs.edit().putFloat(KEY_SPEECH_RATE, value.coerceIn(0.8f, 1.4f)).apply()
+
+    var preferredVoiceName: String
+        get() = prefs.getString(KEY_TTS_VOICE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TTS_VOICE, value.trim()).apply()
 
     // ---- 24/7 Guardian & Cleanup ----
     var guardianEnabled: Boolean
@@ -302,6 +306,7 @@ class SecureSettingsStore(context: Context) {
         private const val KEY_ASSISTANT_NAME = "assistant_name"
         private const val KEY_CUSTOM_WAKE = "custom_wake_word"
         private const val KEY_SPEECH_RATE = "speech_rate"
+        private const val KEY_TTS_VOICE = "preferred_tts_voice"
         private const val KEY_GUARDIAN_ENABLED = "guardian_enabled"
         private const val KEY_AUTO_START_BOOT = "auto_start_boot"
         private const val KEY_VOICE_REPLIES = "voice_replies"

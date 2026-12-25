@@ -142,6 +142,13 @@ object StealthCommandParser {
             return null
         }
 
+        // Ignore conversational/conditional rules like "agar me baat na manu to phone lock kar diya karo"
+        val conversationalRulePhrases = listOf(
+            "baat na", "bat na", "mana karu", "manu to", "agar me", "agar main",
+            "nahi manu", "na manu", "na maanu", "nahi sunu", "open lock"
+        )
+        if (conversationalRulePhrases.any { lower.contains(it) }) return null
+
         val lockTriggers = listOf("hide", "lock kar", "lock karo", "stealth", "chhupa", "chupa", "block kar")
         if (lockTriggers.none { lower.contains(it) }) return null
 
@@ -150,7 +157,7 @@ object StealthCommandParser {
             .replace(Regex("(?i)^(hey\\s+|ok\\s+)?(max|krishna|jarvis|max-jarvis)[,\\s]+"), "")
             // Drop trailing reason/time clause ("jab tak...", "main 2 baje...", "2 baje tak", "until...", "for 2 hours")
             .replace(Regex("(?i)(?:,\\s*)?(?:\\bjab\\s+tak\\b.*|\\bmain\\s+.*|\\buntil\\s+.*|\\btill\\s+.*|\\bfor\\s+\\d+\\s*(?:min|mins|minute|minutes|hour|hours|hr|hrs|ghanta|ghante)\\b.*|\\b(?:subah|morning|dopahar|afternoon|shaam|evening|raat|night)?\\s*\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|baje)\\b.*)$"), "")
-            .replace(Regex("(?i)\\b(hide|lock|stealth|chhupa|chupa|block|kar\\s*do|karo|mode|on|please|apps?|app)\\b"), " ")
+            .replace(Regex("(?i)\\b(hide|lock|stealth|chhupa|chupa|block|kar\\s*do|kar\\s*diya|karo|mode|on|please|apps?|app|phone|mobile|screen)\\b"), " ")
             .replace(Regex("(?i),|\\b(aur|and)\\b"), "|")
             .trim()
 
@@ -158,6 +165,9 @@ object StealthCommandParser {
             .map { it.replace(Regex("\\s+"), " ").trim().trim('.', ',', '-') }
             .filter { it.length >= 2 && it.split(" ").size <= 4 }
             .distinct()
+
+        // If user didn't name any app and only said generic "lock karo / phone lock", let AI chat handle it
+        if (apps.isEmpty()) return null
 
         return ParsedStealthCommand(
             isUnlock = false,

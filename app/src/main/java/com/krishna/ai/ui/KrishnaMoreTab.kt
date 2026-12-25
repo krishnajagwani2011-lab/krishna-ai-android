@@ -10,7 +10,9 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -124,15 +126,15 @@ fun MoreTab(
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Control Center", color = KrishnaText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             sections.forEachIndexed { idx, label ->
                 FilterChip(
                     selected = section == idx,
                     onClick = { section = idx },
-                    label = { Text(label, fontSize = 11.sp) }
+                    label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                 )
             }
         }
@@ -984,18 +986,23 @@ private fun SettingsSection(
                             scope.launch {
                                 val health = KrishnaRuntimeState.health.value
                                 val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                val memList = app.localDb.getMemories(profileId = FamilyMood.JARVIS.name)
+                                    .take(10)
+                                    .map { "${it.key}: ${it.value}" }
                                 app.maxBrain.ask(
                                     message = "Hi! Quick health check.",
                                     battery = health.batteryPercent,
                                     hour = hour,
-                                    userName = session?.firstName ?: "Krishna"
+                                    userName = session?.firstName ?: "Krishna",
+                                    memories = memList
                                 ).onSuccess { res ->
                                     testing = false
                                     testResult = true to "FastAPI (${res.engine}): ${res.reply.take(160)}"
-                                    KrishnaRuntimeState.setBackendStatus("MAX API Online ✓")
+                                    KrishnaRuntimeState.setBackendStatus("Server OK (${res.engine})")
                                 }.onFailure { err ->
                                     testing = false
                                     testResult = false to "FastAPI /ask failed: ${err.message}"
+                                    KrishnaRuntimeState.setBackendStatus("Server Error")
                                 }
                             }
                         },
@@ -1122,6 +1129,43 @@ private fun SettingsSection(
                         app.voiceEngine.speechRate = it
                     },
                     valueRange = 0.8f..1.4f
+                )
+                val availableVoices = remember { app.voiceEngine.getAvailableIndianVoices() }
+                var selectedVoice by remember { mutableStateOf(app.settings.preferredVoiceName) }
+                Text("Assistant Voice (Indian Hindi / English)", color = KrishnaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = selectedVoice.isBlank(),
+                        onClick = {
+                            selectedVoice = ""
+                            app.settings.preferredVoiceName = ""
+                            app.voiceEngine.preferredVoiceName = ""
+                        },
+                        label = { Text("Auto Best", fontSize = 10.sp) }
+                    )
+                    availableVoices.forEach { (voiceName, label) ->
+                        FilterChip(
+                            selected = selectedVoice == voiceName,
+                            onClick = {
+                                selectedVoice = voiceName
+                                app.settings.preferredVoiceName = voiceName
+                                app.voiceEngine.preferredVoiceName = voiceName
+                            },
+                            label = { Text(label, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = { app.voiceEngine.previewVoice() },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Test Voice Now 🔊", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "Pro tip: Best natural voice ke liye Phone Settings → Speech Recognition & Synthesis (Google TTS) → Install Hindi / English (India) HD voice data.",
+                    color = KrishnaMuted,
+                    fontSize = 10.sp
                 )
             }
         }

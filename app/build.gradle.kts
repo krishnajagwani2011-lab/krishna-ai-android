@@ -39,8 +39,8 @@ android {
         applicationId = "com.krishna.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "4.3.0"
+        versionCode = 10
+        versionName = "4.4.0"
 
         resValue("string", "firebase_project_id", fbProjectId)
         resValue("string", "firebase_database_id", "krishna-ai-db")
